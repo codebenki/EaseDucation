@@ -1,0 +1,739 @@
+diff --git a/backend/chat_init.py b/backend/chat_init.py
+index efdfb14..2ef6083 100644
+--- a/backend/chat_init.py
++++ b/backend/chat_init.py
+@@ -8,6 +8,8 @@ from fastapi import UploadFile
+ 
+ DATA_DIR = "./data"
+ async def initialize_chat_session(message: str, thread_id: str, profiles_id: str, file: UploadFile):
++    file_name = file.filename if file else None
++
+     if not thread_id or thread_id == "null":
+         thread_id = await create_thread(message, profiles_id)
+     
+@@ -30,10 +32,13 @@ async def initialize_chat_session(message: str, thread_id: str, profiles_id: str
+     # B. Retrieval with User-Specific Filtering
+     document_context = ""
+     if index:
++        filters_list = [ExactMatchFilter(key="profiles_id", value=profiles_id)]
++
++        if file_name:
++            filters_list.append(ExactMatchFilter(key="file_name", value=file_name))
++        
+         # Create a filter so we only search vectors belonging to THIS user
+-        filters = MetadataFilters(filters=[
+-            ExactMatchFilter(key="profiles_id", value=profiles_id)
+-        ])
++        filters = MetadataFilters(filters=filters_list)
+         
+         query_engine = index.as_query_engine(
+             similarity_top_k=3,
+diff --git a/backend/doc_persist.py b/backend/doc_persist.py
+index 03c6e85..b9afac2 100644
+--- a/backend/doc_persist.py
++++ b/backend/doc_persist.py
+@@ -48,11 +48,12 @@ def rebuild_index(file_path: str, profiles_id: str):
+     )
+     
+     documents = reader.load_data()
+-    
++    file_name = os.path.basename(file_path)
+     # 3. Inject profiles_id into metadata for every chunk
+     for doc in documents:
+         doc.metadata["profiles_id"] = str(profiles_id)
+         doc.metadata["file_path"] = file_path
++        doc.metadata['file_name'] = file_name
+ 
+     # 4. Create index (this triggers the embedding and upload to Supabase)
+     # This does NOT save locally because no persist_dir is provided.
+diff --git a/backend/main.py b/backend/main.py
+index b24bbad..f146192 100644
+--- a/backend/main.py
++++ b/backend/main.py
+@@ -1,4 +1,6 @@
+ import os
++import json
++
+ from dotenv import load_dotenv
+ from fastapi import FastAPI, Form, UploadFile, File
+ from fastapi.middleware.cors import CORSMiddleware
+@@ -13,13 +15,14 @@ from llama_index.core.workflow import Context
+ from tools import create_tools
+ from chat import save_message
+ from chat_init import initialize_chat_session
++from quiz import update_quiz_prof_id
+ 
+ 
+ load_dotenv()
+ 
+ # --- 1. CONFIGURATION ---
+ Settings.llm = Groq(
+-    model="openai/gpt-oss-20b",
++    model="openai/gpt-oss-120b",
+     api_key=os.getenv("GROQ_API_KEY"),
+ )
+ Settings.embed_model = HuggingFaceEmbedding(
+@@ -48,8 +51,16 @@ async def chat(
+ ):
+     session = await initialize_chat_session(message, thread_id, profiles_id, file)
+ 
++    context_instruction = ""
++    if file:
++        context_instruction = f"""
++        NOTE: A new document ({file.filename}) has been uploaded. 
++        Focus ONLY on this new content and ignore previous document discussions unless asked to compare.
++        """
++
+     chat_prompt = f"""
+-    You are a helpful educational assistant. 
++    You are a helpful educational assistant.
++    {context_instruction} 
+     - THINK before answering.
+     - If you do not know the answer, say you don't know.
+     CONTEXT FROM DOCUMENT:
+@@ -79,32 +90,71 @@ async def quiz(
+     session = await initialize_chat_session(message, thread_id, profiles_id, file)
+     tools = create_tools(session['index'])
+ 
++    quiz_schema = """
++    {
++        "title": "Quiz Title",
++        "questions": [
++            {"text": "string", "options": ["a", "b", "c", "d"], "correct_idx": int, "explanation": "string"}
++        ]
++    }
++    """
++    quiz_result_schema = """{ "quiz_id": "string" }"""
++
+     agent_prompt = f"""
+-    You are an expert educational quiz creator. 
++    You are a Quiz Generation Engine. 
++
++    SCHEMA:
++    You must generate a list of questions where each object follows this EXACT structure:
++    {quiz_schema}
++
++    RESPONSE SCHEMA:
++    ONLY return this EXACT structure: {quiz_result_schema}
++
++    STRICT RULES:
++    1. 'correct_idx' MUST be an integer (0-3).
++    2. 'options' MUST be an array of exactly 4 strings.
++    3. Once you have built this structure, pass it to 'save_quiz' immediately.
++    4. Do NOT add any extra fields or change the key names.
++    5. If not given by the user, limit questions to 5.
++    6. You decide the Quiz Title.
+     CONTEXT FROM DOCUMENT:
+     {session['document_context'] if session['document_context'] else "No document provided."}
+     
+-    TASK: Generate a quiz based ONLY on the context and call the 'save_quiz' tool.
++    TASK: 
++    If a document is present, generate questions and call 'save_quiz'.
+     """
+ 
+     agent = FunctionAgent(
+         name="EaseDucation_Quiz_Agent",
+         tools=tools,
+         llm=Settings.llm,
+-        system_prompt=agent_prompt
++        system_prompt=agent_prompt,
++        streaming=False,
+     )
+ 
+     ctx = Context(agent)
+     
+-    response = await agent.run(user_msg=message, memory=session['memory'], ctx=ctx)
+-    answer = str(response)
++    # Run the agent
++    response = await agent.run(
++        user_msg=message, 
++        memory=session['memory'], 
++        ctx=ctx,
++        temperature=0.2,
++        max_iterations=10,
++        verbose=False
++    )
+ 
+-    await save_message(session['thread_id'], 'assistant', answer, profiles_id)
++    quiz_id = json.loads(response.raw["choices"][0]["message"]["content"])["quiz_id"]
++    # commit first before making start quiz ui
++
++    await save_message(session['thread_id'], 'assistant', "Quiz Generated!", profiles_id)
++
++    await update_quiz_prof_id(quiz_id, profiles_id)
+ 
+     return {
+-        'answer': answer, 
++        'quiz_id': quiz_id, 
+         'thread_id': session['thread_id'],
+-        'mode': 'quiz_generated'
++        'answer': "Quiz Generated!"
+     }
+ 
+ if __name__ == "__main__":
+diff --git a/backend/quiz.py b/backend/quiz.py
+index 1709180..75db003 100644
+--- a/backend/quiz.py
++++ b/backend/quiz.py
+@@ -1,5 +1,8 @@
+ from pydantic import BaseModel, Field
+ from typing import List
++from use_supabase import use_supabase
++
++supabase = use_supabase()
+ 
+ class QuizQuestion(BaseModel):
+     # id: str = Field(..., description="Unique ID for the question")
+@@ -10,4 +13,9 @@ class QuizQuestion(BaseModel):
+ 
+ class QuizSchema(BaseModel):
+     title: str = Field(..., description="Subject of the quiz")
+-    questions: List[QuizQuestion] = Field(..., description="List of 5 questions")
+\ No newline at end of file
++    questions: List[QuizQuestion] = Field(..., description="List of 5 questions")
++
++async def update_quiz_prof_id(quiz_id: str, profile_id: str):
++    supabase.table("questionnaires").update({
++        "profiles_id": profile_id
++    }).eq("id", quiz_id).execute()
+\ No newline at end of file
+diff --git a/backend/tools.py b/backend/tools.py
+index 09d0640..c7697ad 100644
+--- a/backend/tools.py
++++ b/backend/tools.py
+@@ -1,10 +1,7 @@
+-from dotenv import load_dotenv
+ from use_supabase import use_supabase
+ from llama_index.core.tools import FunctionTool, QueryEngineTool, ToolMetadata
+ from quiz import QuizSchema
+ 
+-load_dotenv()
+-
+ supabase = use_supabase()
+ 
+ def save_quiz_to_db(quiz_data: dict):
+@@ -13,9 +10,12 @@ def save_quiz_to_db(quiz_data: dict):
+     Expects 'title' and a list of 'questions'.
+     """
+     try:
+-        # 1. Validate the dictionary against Pydantic
+-        quiz = QuizSchema(**quiz_data)
+         
++        if isinstance(quiz_data, dict):
++            quiz = QuizSchema(**quiz_data)
++        else:
++            quiz = quiz_data
++
+         # 2. Insert into 'questionnaires' table
+         header_resp = supabase.table("questionnaires").insert({
+             "title": quiz.title
+@@ -38,16 +38,13 @@ def save_quiz_to_db(quiz_data: dict):
+         # 4. Bulk insert into 'questions' table
+         supabase.table("questions").insert(questions_to_insert).execute()
+         
+-        print(f"DB SUCCESS: Saved quiz '{quiz.title}' with ID {quiz_id}")
+-        return f"Successfully saved the quiz '{quiz.title}' to the database. Quiz ID: {quiz_id}"
+-
++        return {"quiz_id": quiz_id}
+     except Exception as e:
+-        print(f"DB ERROR: {str(e)}")
+-        return f"Error saving quiz to database: {str(e)}"
++        return f"ERROR: The save failed. {str(e)}"
+ 
+ # This combines both tools for the Agent
+ def create_tools(index):
+-    query_engine = index.as_query_engine(similarity_top_k=3)
++    query_engine = index.as_query_engine(similarity_top_k=5)
+     
+     query_tool = QueryEngineTool(
+         query_engine=query_engine,
+@@ -57,10 +54,10 @@ def create_tools(index):
+         )
+     )
+ 
+-    save_tool = FunctionTool.from_defaults(
++    save_quiz = FunctionTool.from_defaults(
+         fn=save_quiz_to_db,
+         name="save_quiz",
+         description="Call this to save a quiz. Input is a JSON with 'title' and 'questions' array."
+     )
+     
+-    return [query_tool, save_tool]
+\ No newline at end of file
++    return [query_tool, save_quiz]
+\ No newline at end of file
+diff --git a/frontend/app/(drawer)/(tabs)/_layout.tsx b/frontend/app/(drawer)/(tabs)/_layout.tsx
+index e6206ba..fddd52e 100644
+--- a/frontend/app/(drawer)/(tabs)/_layout.tsx
++++ b/frontend/app/(drawer)/(tabs)/_layout.tsx
+@@ -21,6 +21,12 @@ export default function TabLayout() {
+           href: null,
+         }}
+       />
++      <Tabs.Screen
++        name="quiz/[id]"
++        options={{
++          href: null,
++        }}
++      />
+     </Tabs>
+   );
+ }
+diff --git a/frontend/app/(drawer)/(tabs)/chat.tsx b/frontend/app/(drawer)/(tabs)/chat.tsx
+index af3cbbc..c1f8178 100644
+--- a/frontend/app/(drawer)/(tabs)/chat.tsx
++++ b/frontend/app/(drawer)/(tabs)/chat.tsx
+@@ -6,14 +6,15 @@ import { getProfileId } from "@/services/supabase.service";
+ import { sendChatMessage } from "@/services/chat-service"; // Import the service
+ import { useHeaderHeight } from "@react-navigation/elements";
+ import { useRouter } from "expo-router";
+-import React, { useEffect, useState } from "react";
+-import { KeyboardAvoidingView, Platform, View } from "react-native";
++import React, { useState } from "react";
++import { KeyboardAvoidingView, Platform, Pressable, View } from "react-native";
+ import { useSafeAreaInsets } from "react-native-safe-area-context";
+ 
+ export type ChatMessage = {
+   id: string;
+   role: "user" | "assistant";
+   content: string;
++  quiz_id?: string;
+   fileName?: string;
+ };
+ 
+@@ -32,6 +33,11 @@ export default function Chat({ initialMessages = [], threadId }: ChatProps) {
+ 
+   const [messages, setMessages] = useState<ChatMessage[]>(initialMessages);
+   const [isLoading, setIsLoading] = useState(false);
++  const [endpoint, setEndpoint] = useState("/chat");
++
++  function handleEndpoint(text: string) {
++    setEndpoint(text);
++  }
+ 
+   const themeClasses = {
+     light: {
+@@ -52,6 +58,10 @@ export default function Chat({ initialMessages = [], threadId }: ChatProps) {
+ 
+   const currentTheme = themeClasses[colorScheme];
+ 
++  async function handleQuizPress(quiz_id: string) {
++    router.push(`/(drawer)/(tabs)/quiz/${quiz_id}` as any);
++  }
++
+   async function handleSendMessage({
+     formData,
+     message,
+@@ -61,11 +71,21 @@ export default function Chat({ initialMessages = [], threadId }: ChatProps) {
+     message: string;
+     fileName?: string;
+   }) {
++    const isQuizMode = message.toLowerCase().startsWith("/quiz");
++    let cleanMessage = isQuizMode
++      ? message.replace(/\/quiz\s*/i, "").trim()
++      : message;
++
++    if (isQuizMode && !cleanMessage) {
++      cleanMessage = "Generate a quiz based on the document.";
++    }
++    formData.set("message", cleanMessage);
++
+     // 1. UI Update: Add user message
+     const userMessage: ChatMessage = {
+       id: Date.now().toString(),
+       role: "user",
+-      content: message,
++      content: cleanMessage,
+       fileName: fileName,
+     };
+ 
+@@ -80,6 +100,7 @@ export default function Chat({ initialMessages = [], threadId }: ChatProps) {
+         formData,
+         profilesId: pId,
+         threadId,
++        endpoint,
+       });
+ 
+       // 3. UI Update: Add AI message
+@@ -89,6 +110,18 @@ export default function Chat({ initialMessages = [], threadId }: ChatProps) {
+         content: result.answer,
+       };
+ 
++      if (result.quiz_id) {
++        setMessages((prev) => [
++          ...prev,
++          {
++            id: (Date.now() + 1).toString(),
++            role: "assistant",
++            content: result.answer,
++            quiz_id: result.quiz_id,
++          },
++        ]);
++      }
++
+       setMessages((prev) => [...prev, aiMessage]);
+ 
+       // 4. Navigation Logic
+@@ -104,7 +137,7 @@ export default function Chat({ initialMessages = [], threadId }: ChatProps) {
+   }
+ 
+   return (
+-    <ThemedView className={`flex-1 ${currentTheme.container}`}>
++    <View className={`flex-1 ${currentTheme.container}`}>
+       <KeyboardAvoidingView
+         behavior={Platform.OS === "ios" ? "padding" : "height"}
+         className="flex-1"
+@@ -117,6 +150,7 @@ export default function Chat({ initialMessages = [], threadId }: ChatProps) {
+           isLoading={isLoading}
+           colorScheme={colorScheme}
+           theme={currentTheme}
++          onQuizPress={handleQuizPress}
+         />
+ 
+         <View style={{ paddingBottom: Math.max(insets.bottom, 8) }}>
+@@ -124,9 +158,10 @@ export default function Chat({ initialMessages = [], threadId }: ChatProps) {
+             theme={currentTheme}
+             colorScheme={colorScheme}
+             onSend={handleSendMessage}
++            onChange={(e) => handleEndpoint(e)}
+           />
+         </View>
+       </KeyboardAvoidingView>
+-    </ThemedView>
++    </View>
+   );
+ }
+diff --git a/frontend/app/(drawer)/(tabs)/quiz/[id].tsx b/frontend/app/(drawer)/(tabs)/quiz/[id].tsx
+new file mode 100644
+index 0000000..b391d42
+--- /dev/null
++++ b/frontend/app/(drawer)/(tabs)/quiz/[id].tsx
+@@ -0,0 +1,133 @@
++import { useEffect, useState } from "react";
++import { View, Text, Pressable, ActivityIndicator } from "react-native";
++import { useLocalSearchParams, useRouter } from "expo-router";
++import { supabase } from "@/services/supabase.service";
++
++export default function QuizSession() {
++  const { id } = useLocalSearchParams<{ id: string }>();
++  const router = useRouter();
++
++  const [quiz, setQuiz] = useState<any>(null);
++  const [loading, setLoading] = useState(true);
++  const [submitting, setSubmitting] = useState(false); // New loading state for submission
++  const [currentIndex, setCurrentIndex] = useState(0);
++
++  // NEW: State for all answers
++  const [answers, setAnswers] = useState<(number | null)[]>([]);
++
++  const [result, setResult] = useState<any>(null); // To store score from backend
++
++  useEffect(() => {
++    fetchQuiz();
++  }, [id]);
++
++  async function fetchQuiz() {
++    const { data, error } = await supabase
++      .from("questionnaires")
++      .select("*, questions(*)")
++      .eq("id", id)
++      .single();
++
++    if (!error) {
++      setQuiz(data);
++      // Initialize answer array with nulls matching number of questions
++      setAnswers(new Array(data.questions.length).fill(null));
++    }
++    setLoading(false);
++  }
++
++  // Updates the specific index in the answers array
++  const handleAnswer = (idx: number) => {
++    const newAnswers = [...answers];
++    newAnswers[currentIndex] = idx;
++    setAnswers(newAnswers);
++  };
++
++  const submitQuiz = async () => {
++    setSubmitting(true);
++    try {
++      // Send to backend
++      const response = await fetch("YOUR_BACKEND_URL/evaluate", {
++        method: "POST",
++        headers: { "Content-Type": "application/json" },
++        body: JSON.stringify({
++          quiz_id: id,
++          answers: answers,
++        }),
++      });
++
++      const data = await response.json();
++      setResult(data); // data might be { score: 5, total: 5, message: "..." }
++    } catch (e) {
++      console.error("Evaluation failed", e);
++    } finally {
++      setSubmitting(false);
++    }
++  };
++
++  if (loading) return <ActivityIndicator size="large" className="flex-1" />;
++  if (!quiz) return <Text>Quiz not found.</Text>;
++
++  // RESULT SCREEN
++  if (result) {
++    return (
++      <View className="flex-1 justify-center items-center p-6">
++        <Text className="text-2xl font-bold">Quiz Complete!</Text>
++        <Text className="text-lg my-4">
++          Score: {result.score} / {quiz.questions.length}
++        </Text>
++        <Pressable
++          onPress={() => router.back()}
++          className="bg-blue-600 p-4 rounded-xl"
++        >
++          <Text className="text-white">Return to Chat</Text>
++        </Pressable>
++      </View>
++    );
++  }
++
++  const question = quiz.questions[currentIndex];
++  const isLastQuestion = currentIndex === quiz.questions.length - 1;
++
++  return (
++    <View className="flex-1 p-6 bg-white">
++      <Text className="text-xl font-bold mb-6">{quiz.title}</Text>
++      <Text className="text-lg mb-8">{question.question_text}</Text>
++
++      {question.options.map((opt: string, idx: number) => (
++        <Pressable
++          key={idx}
++          onPress={() => handleAnswer(idx)}
++          className={`p-4 mb-3 rounded-xl border-2 ${
++            answers[currentIndex] === idx
++              ? "border-blue-600 bg-blue-50"
++              : "border-gray-200"
++          }`}
++        >
++          <Text>{opt}</Text>
++        </Pressable>
++      ))}
++
++      {/* NAVIGATION / SUBMIT BUTTON */}
++      {answers[currentIndex] !== null && (
++        <Pressable
++          onPress={
++            isLastQuestion
++              ? submitQuiz
++              : () => setCurrentIndex(currentIndex + 1)
++          }
++          disabled={submitting}
++          className={`mt-6 p-4 rounded-xl items-center ${submitting ? "bg-gray-400" : "bg-green-500"}`}
++        >
++          {submitting ? (
++            <ActivityIndicator color="white" />
++          ) : (
++            <Text className="text-white font-bold">
++              {isLastQuestion ? "Submit Quiz" : "Next Question"}
++            </Text>
++          )}
++        </Pressable>
++      )}
++    </View>
++  );
++}
+diff --git a/frontend/components/chat/chat-input.tsx b/frontend/components/chat/chat-input.tsx
+index ba3d7f5..d587753 100644
+--- a/frontend/components/chat/chat-input.tsx
++++ b/frontend/components/chat/chat-input.tsx
+@@ -18,9 +18,15 @@ interface ChatInputProps {
+     message: string;
+     fileName?: string;
+   }) => void;
++  onChange: (text: string) => void;
+ }
+ 
+-export function ChatInput({ theme, colorScheme, onSend }: ChatInputProps) {
++export function ChatInput({
++  theme,
++  colorScheme,
++  onSend,
++  onChange,
++}: ChatInputProps) {
+   const [message, setMessage] = useState("");
+   const [inputHeight, setInputHeight] = useState(40);
+   const [attachedFile, setAttachedFile] =
+@@ -31,6 +37,15 @@ export function ChatInput({ theme, colorScheme, onSend }: ChatInputProps) {
+     file?: File;
+   };
+ 
++  const handleEndpointChange = (text: string) => {
++    setMessage(text);
++    if (text.toLowerCase().startsWith("/quiz")) {
++      onChange("/quiz");
++    } else {
++      onChange("/chat");
++    }
++  };
++
+   const handlePickDocument = async () => {
+     try {
+       const result = await DocumentPicker.getDocumentAsync({
+@@ -122,7 +137,7 @@ export function ChatInput({ theme, colorScheme, onSend }: ChatInputProps) {
+         <Input
+           ref={inputRef}
+           value={message}
+-          onChangeText={setMessage}
++          onChangeText={handleEndpointChange}
+           placeholder={attachedFile ? "Add a message..." : "Chat"}
+           multiline
+           blurOnSubmit={false}
+diff --git a/frontend/components/chat/message-list.tsx b/frontend/components/chat/message-list.tsx
+index f33c428..ec187bb 100644
+--- a/frontend/components/chat/message-list.tsx
++++ b/frontend/components/chat/message-list.tsx
+@@ -1,12 +1,13 @@
+ import React from "react";
+-import { ScrollView, Text, View } from "react-native";
+-
++import { ScrollView, Text, View, Pressable } from "react-native";
+ import { ChatMessage } from "../../app/(drawer)/(tabs)/chat";
++import { Rocket } from "lucide-react-native";
+ 
+ interface MessageListProps {
+   messages: ChatMessage[];
+   isLoading: boolean;
+   colorScheme: "light" | "dark";
++  onQuizPress: (quizId: string) => void; // New Prop
+   theme: {
+     text: string;
+     inputBg: string;
+@@ -18,6 +19,7 @@ export function MessageList({
+   messages,
+   isLoading,
+   colorScheme,
++  onQuizPress,
+   theme,
+ }: MessageListProps) {
+   const assistantBubbleBg =
+@@ -46,12 +48,38 @@ export function MessageList({
+                 : `self-start ${assistantBubbleBg}`
+             }`}
+           >
++            {/* Message Content */}
+             <Text className={msg.role === "user" ? "text-white" : theme.text}>
+               {msg.content}
+             </Text>
++
++            {/* QUIZ ACTION CARD */}
++            {msg.quiz_id && (
++              <View className="mt-3 border-t border-zinc-500/20 pt-3">
++                <Text
++                  className={`text-xs font-bold mb-2 ${theme.text} opacity-70`}
++                >
++                  READY TO TEST YOUR KNOWLEDGE?
++                </Text>
++                <Pressable
++                  onPress={() => onQuizPress(msg.quiz_id!)}
++                  style={({ pressed }) => ({
++                    backgroundColor: pressed ? "#46A302" : "#58CC02",
++                    transform: [{ scale: pressed ? 0.98 : 1 }],
++                  })}
++                  className="rounded-xl py-3 items-center shadow-sm border-b-4 border-[#46A302]"
++                >
++                  <Text className="text-white font-black tracking-widest text-sm">
++                    START QUIZ <Rocket />
++                  </Text>
++                </Pressable>
++              </View>
++            )}
++
++            {/* File Attachment Meta */}
+             {msg.fileName && (
+               <Text
+-                className={`mt-1 text-[10px] italic opacity-70 ${
++                className={`mt-2 text-[10px] italic opacity-70 ${
+                   msg.role === "user" ? "text-white" : assistantMetaText
+                 }`}
+               >
+@@ -61,10 +89,13 @@ export function MessageList({
+           </View>
+         ))
+       )}
++
+       {isLoading && (
+-        <Text className={`text-xs animate-pulse opacity-50 ${theme.text}`}>
+-          AI is thinking...
+-        </Text>
++        <View className="self-start mb-4">
++          <Text className={`text-xs animate-pulse opacity-50 ${theme.text}`}>
++            EaseDucation is thinking...
++          </Text>
++        </View>
+       )}
+     </ScrollView>
+   );
+diff --git a/frontend/services/chat-service.ts b/frontend/services/chat-service.ts
+index aafbf7e..dc66029 100644
+--- a/frontend/services/chat-service.ts
++++ b/frontend/services/chat-service.ts
+@@ -1,7 +1,6 @@
+-import { ChatMessage } from "@/app/(drawer)/(tabs)/chat";
+-
+ interface ChatResponse {
+   answer: string;
++  quiz_id: string;
+   thread_id: string;
+ }
+ 
+@@ -10,6 +9,7 @@ interface SendMessageParams {
+   formData: FormData;
+   profilesId: string;
+   threadId?: string;
++  endpoint: string;
+ }
+ 
+ export async function sendChatMessage({
+@@ -17,8 +17,9 @@ export async function sendChatMessage({
+   formData,
+   profilesId,
+   threadId,
++  endpoint,
+ }: SendMessageParams): Promise<ChatResponse> {
+-  const url = `http://${serverIp}:8010/chat`;
++  const url = `http://${serverIp}:8010${endpoint}`;
+ 
+   // Append context
+   formData.append("profiles_id", profilesId);
+@@ -49,6 +50,7 @@ export async function sendChatMessage({
+ 
+   return {
+     answer: responseData?.answer ?? "No answer returned from the server.",
++    quiz_id: responseData?.quiz_id,
+     thread_id: responseData?.thread_id,
+   };
+ }
+diff --git a/supabase/supabase/migrations/20260430015445_create_quiz_schema.sql b/supabase/supabase/migrations/20260430015445_create_quiz_schema.sql
+index adf86e2..2ee9580 100644
+--- a/supabase/supabase/migrations/20260430015445_create_quiz_schema.sql
++++ b/supabase/supabase/migrations/20260430015445_create_quiz_schema.sql
+@@ -33,4 +33,16 @@ for select
+ to authenticated
+ using (
+   auth.uid() = profiles_id
+-);
+\ No newline at end of file
++);
++create policy "Enable read access for all users"
++on public.questions
++for select
++to authenticated
++using(
++    exists(
++        select 1
++        from public.questionnaires q
++        where q.id = questions.questionnaire_id
++            and q.profiles_id = auth.uid()
++    )
++)
+\ No newline at end of file

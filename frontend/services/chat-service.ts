@@ -54,3 +54,14 @@ export async function sendChatMessage({
     thread_id: responseData?.thread_id,
   };
 }
+
+export async function sendQuiz(answers: any, quiz_id: any, serverIp: string) {
+  return await fetch(`http://${serverIp}:8010/evaluate`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      quiz_id: quiz_id,
+      answers: answers,
+    }),
+  });
+}

@@ -16,6 +16,9 @@ from tools import create_tools
 from chat import save_message
 from chat_init import initialize_chat_session
 from quiz import update_quiz_prof_id
+from evaluate import evaluate_quiz
+
+from schemas import QuizEvaluation
 
 
 load_dotenv()
@@ -156,6 +159,11 @@ async def quiz(
         'thread_id': session['thread_id'],
         'answer': "Quiz Generated!"
     }
+
+@app.post("/evaluate")
+async def evaluate(payload: QuizEvaluation):
+    result =  await evaluate_quiz(payload)
+    return result
 
 if __name__ == "__main__":
     import uvicorn

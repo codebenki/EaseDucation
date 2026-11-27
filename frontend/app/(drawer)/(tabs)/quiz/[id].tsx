@@ -2,9 +2,15 @@ import { useEffect, useState } from "react";
 import { View, Text, Pressable, ActivityIndicator } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { supabase } from "@/services/supabase.service";
+import { sendQuiz } from "@/services/chat-service";
 
 export default function QuizSession() {
-  const { id } = useLocalSearchParams<{ id: string }>();
+  const url = process.env.EXPO_PUBLIC_SUPABASE_URL;
+  const serverIp = new URL(url ?? "").hostname;
+  const { id, thread_id } = useLocalSearchParams<{
+    id: string;
+    thread_id: string;
+  }>();
   const router = useRouter();
 
   const [quiz, setQuiz] = useState<any>(null);
@@ -47,17 +53,10 @@ export default function QuizSession() {
     setSubmitting(true);
     try {
       // Send to backend
-      const response = await fetch("YOUR_BACKEND_URL/evaluate", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          quiz_id: id,
-          answers: answers,
-        }),
-      });
-
+      const response = await sendQuiz(answers, id, serverIp);
       const data = await response.json();
-      setResult(data); // data might be { score: 5, total: 5, message: "..." }
+
+      setResult(data);
     } catch (e) {
       console.error("Evaluation failed", e);
     } finally {
@@ -69,15 +68,20 @@ export default function QuizSession() {
   if (!quiz) return <Text>Quiz not found.</Text>;
 
   // RESULT SCREEN
-  if (result) {
+  if (result !== null) {
     return (
-      <View className="flex-1 justify-center items-center p-6">
-        <Text className="text-2xl font-bold">Quiz Complete!</Text>
-        <Text className="text-lg my-4">
-          Score: {result.score} / {quiz.questions.length}
+      <View className="flex-1 justify-center items-center p-6 gap-2" key={id}>
+        <Text className="text-2xl font-bold text-white">Quiz Complete!</Text>
+        <Text className="text-lg text-white">
+          Score: {result.score} / {result.total}
+        </Text>
+        <Text className="text-lg text-white">
+          Percentage: {result.percentage}%
         </Text>
         <Pressable
-          onPress={() => router.back()}
+          onPress={() =>
+            router.replace(`/(drawer)/(tabs)/thread/${thread_id}`) as any
+          }
           className="bg-blue-600 p-4 rounded-xl"
         >
           <Text className="text-white">Return to Chat</Text>
@@ -90,7 +94,7 @@ export default function QuizSession() {
   const isLastQuestion = currentIndex === quiz.questions.length - 1;
 
   return (
-    <View className="flex-1 p-6 bg-white">
+    <View className="flex-1 p-6 bg-white" key={id}>
       <Text className="text-xl font-bold mb-6">{quiz.title}</Text>
       <Text className="text-lg mb-8">{question.question_text}</Text>
 

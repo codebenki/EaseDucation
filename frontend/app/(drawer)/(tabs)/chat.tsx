@@ -59,8 +59,15 @@ export default function Chat({ initialMessages = [], threadId }: ChatProps) {
   const currentTheme = themeClasses[colorScheme];
 
   async function handleQuizPress(quiz_id: string) {
-    router.push(`/(drawer)/(tabs)/quiz/${quiz_id}` as any);
+    router.push({
+      pathname: "/(drawer)/(tabs)/quiz/[id]",
+      params: {
+        id: quiz_id,
+        thread_id: threadId,
+      },
+    });
   }
+  // router issue. message bubble key issue
 
   async function handleSendMessage({
     formData,
