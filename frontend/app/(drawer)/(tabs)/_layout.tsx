@@ -1,32 +1,23 @@
-import { Tabs } from "expo-router";
+import { Stack } from "expo-router";
 import React from "react";
+
+export const unstable_settings = {
+  anchor: "chat",
+};
 
 export default function TabLayout() {
   return (
-    <Tabs
+    <Stack
       screenOptions={{
         headerShown: false,
-        tabBarStyle: { display: "none" },
       }}
     >
-      <Tabs.Screen name="index" />
-      <Tabs.Screen name="chat" />
-      <Tabs.Screen name="explore" />
-      <Tabs.Screen name="logout" />
-
-      {/* Register the thread route so it inherits the Tab context (keeping state alive) */}
-      <Tabs.Screen
-        name="thread/[id]"
-        options={{
-          href: null,
-        }}
-      />
-      <Tabs.Screen
-        name="quiz/[id]"
-        options={{
-          href: null,
-        }}
-      />
-    </Tabs>
+      <Stack.Screen name="chat" />
+      <Stack.Screen name="thread/[id]" />
+      <Stack.Screen name="quiz/[id]" />
+      <Stack.Screen name="logout" />
+      <Stack.Screen name="index" />
+      <Stack.Screen name="explore" />
+    </Stack>
   );
 }

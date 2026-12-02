@@ -12,7 +12,7 @@ import { supabase } from "@/services/supabase.service";
 import { Session } from "@supabase/supabase-js";
 
 export const unstable_settings = {
-  initialRouteName: "(auth)/login",
+  anchor: "(auth)",
 };
 
 export default function RootLayout() {
