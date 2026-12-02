@@ -1,5 +1,5 @@
 import React from "react";
-import { ScrollView, Text, View, Pressable } from "react-native";
+import { ScrollView, Text, View, Pressable, useWindowDimensions } from "react-native";
 import { ChatMessage } from "../../app/(drawer)/(tabs)/chat";
 import { Rocket } from "lucide-react-native";
 
@@ -7,7 +7,7 @@ interface MessageListProps {
   messages: ChatMessage[];
   isLoading: boolean;
   colorScheme: "light" | "dark";
-  onQuizPress: (quizId: string) => void; // New Prop
+  onQuizPress: (quizId: string) => void;
   theme: {
     text: string;
     inputBg: string;
@@ -22,15 +22,17 @@ export function MessageList({
   onQuizPress,
   theme,
 }: MessageListProps) {
-  const assistantBubbleBg =
-    colorScheme === "dark" ? theme.inputBg : theme.previewBg;
-  const assistantMetaText =
-    colorScheme === "dark" ? "text-zinc-300" : "text-zinc-500";
+  const isDark = colorScheme === "dark";
+  const { width } = useWindowDimensions();
+  const isCompact = width < 380;
+  const assistantBubbleBg = isDark ? theme.inputBg : theme.previewBg;
+  const assistantMetaText = isDark ? "text-zinc-300" : "text-zinc-500";
+  const rocketColor = "#ffffff";
 
   return (
     <ScrollView
-      className="flex-1 px-4"
-      contentContainerStyle={{ flexGrow: 1, paddingVertical: 20 }}
+      className={`flex-1 ${isCompact ? "px-3" : "px-4"}`}
+      contentContainerStyle={{ flexGrow: 1, paddingVertical: isCompact ? 14 : 20 }}
       keyboardDismissMode="on-drag"
       keyboardShouldPersistTaps="handled"
     >
@@ -42,7 +44,7 @@ export function MessageList({
         messages.map((msg) => (
           <View
             key={msg.id}
-            className={`mb-4 max-w-[85%] rounded-2xl p-3 ${
+            className={`mb-4 ${isCompact ? "max-w-[88%]" : "max-w-[85%]"} rounded-2xl p-3 ${
               msg.role === "user"
                 ? "self-end bg-blue-600"
                 : `self-start ${assistantBubbleBg}`
@@ -63,15 +65,21 @@ export function MessageList({
                 </Text>
                 <Pressable
                   onPress={() => onQuizPress(msg.quiz_id!)}
+                  className="w-full bg-[#58CC02] active:bg-[#46A302] rounded-xl py-3.5 flex-row items-center justify-center gap-2 border-b-4 border-[#46A302] shadow-sm"
                   style={({ pressed }) => ({
                     backgroundColor: pressed ? "#46A302" : "#58CC02",
+                    borderBottomColor: "#46A302",
+                    borderBottomWidth: 4,
                     transform: [{ scale: pressed ? 0.98 : 1 }],
                   })}
-                  className="rounded-xl py-3 items-center shadow-sm border-b-4 border-[#46A302]"
                 >
-                  <Text className="text-white font-black tracking-widest text-sm">
-                    START QUIZ <Rocket />
+                  <Text
+                    className="text-white font-black tracking-widest text-sm"
+                    style={{ color: "#ffffff" }}
+                  >
+                    START QUIZ
                   </Text>
+                  <Rocket size={16} color="#ffffff" />
                 </Pressable>
               </View>
             )}
