@@ -6,36 +6,31 @@ import {
   CardContent,
   CardFooter,
   CardHeader,
-  CardTitle,
 } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useRouter } from "expo-router";
-import { Eye, UserRound } from "lucide-react-native";
+import { Eye, EyeOff, UserRound } from "lucide-react-native";
 import { useState } from "react";
-import { KeyboardAvoidingView, Pressable, View } from "react-native";
-
+import {
+  KeyboardAvoidingView,
+  Platform,
+  Pressable,
+  ScrollView,
+  useWindowDimensions,
+  View,
+} from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { cn } from "@/constants/utils";
 import { supabase } from "@/services/supabase.service";
 
 export default function Login() {
   const colorScheme = useColorScheme() ?? "light";
-  const themeClasses = {
-    light: {
-      container: "bg-white",
-      text: "text-black",
-      inputBg: "bg-gray-100",
-      border: "border-black",
-      previewBg: "bg-white",
-    },
-    dark: {
-      container: "bg-zinc-950",
-      text: "text-white",
-      inputBg: "bg-zinc-900",
-      border: "border-white",
-      previewBg: "bg-black",
-    },
-  };
-  const currentTheme = themeClasses[colorScheme];
+  const isDark = colorScheme === "dark";
+  const insets = useSafeAreaInsets();
+  const { width, height } = useWindowDimensions();
+  const isCompact = width < 380 || height < 700;
+
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [secureText, setSecureText] = useState(true);
@@ -60,80 +55,148 @@ export default function Login() {
 
   return (
     <KeyboardAvoidingView
-      className={`flex h-screen justify-center items-center ${currentTheme.container} m-6`}
+      behavior={Platform.OS === "ios" ? "padding" : "height"}
+      className={cn("flex-1", isDark ? "bg-black" : "bg-white")}
     >
-      <Card
-        className={`w-full max-w-sm mx-auto ${currentTheme.container} ${currentTheme.border} border-2 rounded-2xl`}
+      <ScrollView
+        contentContainerStyle={{
+          flexGrow: 1,
+          justifyContent: "center",
+          alignItems: "center",
+          paddingHorizontal: isCompact ? 16 : 24,
+          paddingTop: Math.max(insets.top, 16) + 8,
+          paddingBottom: Math.max(insets.bottom, 16) + 8,
+        }}
+        keyboardShouldPersistTaps="handled"
+        showsVerticalScrollIndicator={false}
       >
-        <CardHeader className="flex-row">
-          <View className="flex-1 gap-1.5">
-            <CardTitle
-              className={`${currentTheme.text} ${currentTheme.text} ${currentTheme.border} border-4 rounded-full text-2xl self-center p-2`}
+        <Card
+          className={cn(
+            "w-full max-w-[400px] rounded-2xl border p-0 overflow-hidden",
+            isDark ? "bg-zinc-900 border-zinc-800" : "bg-white border-zinc-200"
+          )}
+        >
+          <CardHeader className="items-center px-6 pt-6 pb-2">
+            {/* Avatar icon */}
+            <View
+              className={cn(
+                "items-center justify-center rounded-full border mb-3",
+                isCompact ? "p-3 mt-1" : "p-4 mt-3",
+                isDark ? "bg-zinc-800 border-zinc-700" : "bg-zinc-100 border-zinc-200"
+              )}
             >
-              <UserRound size={60} />
-            </CardTitle>
-          </View>
-        </CardHeader>
-        <CardContent>
-          <View className="w-full justify-center gap-4">
-            <View className="gap-2">
-              <Label htmlFor="email" className={`${currentTheme.text}`}>
-                Email
-              </Label>
-              <Input
-                id="email"
-                value={email}
-                autoComplete="email"
-                onChangeText={(text) => setEmail(text)}
-                placeholder="User@user.com"
+              <UserRound
+                size={isCompact ? 38 : 46}
+                color={isDark ? "#a1a1aa" : "#71717a"}
               />
             </View>
-            <View className="gap-2">
-              <Label htmlFor="password" className={`${currentTheme.text}`}>
-                Password
-              </Label>
-              <View className="flex flex-row gap-2">
-                <Input
-                  id="password"
-                  value={password}
-                  secureTextEntry={secureText}
-                  onChangeText={(text) => setPassword(text)}
-                  placeholder="Password"
-                  className={`flex-1`}
-                />
-                <Pressable
-                  className={`${currentTheme.previewBg} ${currentTheme.text} ${currentTheme.border} border p-2 flex items-center justify-center rounded-md`}
-                  onPress={() => setSecureText(!secureText)}
+            <Text
+              className={cn(
+                "text-center font-bold mb-1",
+                isCompact ? "text-lg" : "text-xl",
+                isDark ? "text-white" : "text-zinc-900"
+              )}
+            >
+              Welcome back
+            </Text>
+            <Text className={cn("text-center text-sm", isDark ? "text-zinc-400" : "text-zinc-500")}>
+              Sign in to EaseDucation
+            </Text>
+          </CardHeader>
+
+          <CardContent className="px-6 py-4">
+            <View className="gap-4">
+              <View className="gap-1.5">
+                <Label
+                  htmlFor="email"
+                  className={isDark ? "text-zinc-200" : "text-zinc-700"}
                 >
-                  <Eye size={22}></Eye>
-                </Pressable>
+                  Email
+                </Label>
+                <Input
+                  id="email"
+                  value={email}
+                  autoComplete="email"
+                  onChangeText={(text) => setEmail(text)}
+                  placeholder="user@example.com"
+                  placeholderTextColor={isDark ? "#71717a" : "#a1a1aa"}
+                  className={cn(
+                    "rounded-xl",
+                    isDark
+                      ? "bg-zinc-800/80 text-white border-zinc-700"
+                      : "bg-zinc-100 text-zinc-900 border-zinc-200"
+                  )}
+                />
+              </View>
+
+              <View className="gap-1.5">
+                <Label
+                  htmlFor="password"
+                  className={isDark ? "text-zinc-200" : "text-zinc-700"}
+                >
+                  Password
+                </Label>
+                <View className="flex-row gap-2">
+                  <Input
+                    id="password"
+                    value={password}
+                    secureTextEntry={secureText}
+                    onChangeText={(text) => setPassword(text)}
+                    placeholder="••••••••"
+                    placeholderTextColor={isDark ? "#71717a" : "#a1a1aa"}
+                    className={cn(
+                      "flex-1 rounded-xl",
+                      isDark
+                        ? "bg-zinc-800/80 text-white border-zinc-700"
+                        : "bg-zinc-100 text-zinc-900 border-zinc-200"
+                    )}
+                  />
+                  <Pressable
+                    onPress={() => setSecureText(!secureText)}
+                    className={cn(
+                      "px-3.5 rounded-xl border items-center justify-center",
+                      isDark
+                        ? "bg-zinc-800 border-zinc-700 active:bg-zinc-700"
+                        : "bg-zinc-100 border-zinc-200 active:bg-zinc-200"
+                    )}
+                  >
+                    {secureText ? (
+                      <Eye size={20} color={isDark ? "#a1a1aa" : "#71717a"} />
+                    ) : (
+                      <EyeOff size={20} color={isDark ? "#a1a1aa" : "#71717a"} />
+                    )}
+                  </Pressable>
+                </View>
               </View>
             </View>
-          </View>
-        </CardContent>
-        <CardFooter className="flex flex-col items-center justify-center gap-2">
-          <Pressable
-            onPress={() => signIn(email, password)}
-            className={`bg-green-600 ${currentTheme.text} w-full flex justify-center rounded-md p-2`}
-          >
-            <Text
-              className={`${currentTheme.text} text-center text-md font-bold`}
+          </CardContent>
+
+          <CardFooter className={cn("flex-col gap-2.5 px-6", isCompact ? "pb-5" : "pb-6")}>
+            <Pressable
+              onPress={() => signIn(email, password)}
+              className="w-full bg-green-600 active:bg-green-700 rounded-xl py-3.5 items-center justify-center shadow-sm"
             >
-              Login
-            </Text>
-          </Pressable>
-          <Pressable
-            onPress={() => router.push("/(auth)/register")}
-            className={` ${currentTheme.text} bg-zinc-500 w-full flex justify-center rounded-md p-2`}
-          >
-            <Text
-              className={`${currentTheme.text} text-center text-md font-bold`}
+              <Text className="text-white font-bold text-base">
+                Login
+              </Text>
+            </Pressable>
+
+            <Pressable
+              onPress={() => router.push("/(auth)/register")}
+              className={cn(
+                "w-full rounded-xl py-3.5 items-center justify-center border",
+                isDark
+                  ? "bg-zinc-800 border-zinc-700 active:bg-zinc-700"
+                  : "bg-zinc-100 border-zinc-200 active:bg-zinc-200"
+              )}
             >
-              Register
-            </Text>
-          </Pressable>
-        </CardFooter>
-      </Card>
+              <Text className={cn("font-semibold text-base", isDark ? "text-zinc-200" : "text-zinc-800")}>
+                Create an account
+              </Text>
+            </Pressable>
+          </CardFooter>
+        </Card>
+      </ScrollView>
     </KeyboardAvoidingView>
   );
 }
