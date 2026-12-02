@@ -1,9 +1,10 @@
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { cn } from "@/constants/utils";
 import * as DocumentPicker from "expo-document-picker";
 import { Paperclip, X } from "lucide-react-native";
 import React, { useRef, useState } from "react";
-import { Platform, Text, View } from "react-native";
+import { Platform, Pressable, Text, useWindowDimensions, View } from "react-native";
 
 interface ChatInputProps {
   theme: {
@@ -32,6 +33,8 @@ export function ChatInput({
   const [attachedFile, setAttachedFile] =
     useState<DocumentPicker.DocumentPickerAsset | null>(null);
   const inputRef = useRef<React.ComponentRef<typeof Input>>(null);
+  const { width } = useWindowDimensions();
+  const isCompact = width < 380;
 
   type WebDocumentPickerAsset = DocumentPicker.DocumentPickerAsset & {
     file?: File;
@@ -55,7 +58,7 @@ export function ChatInput({
       if (!result.canceled) {
         setAttachedFile(result.assets[0]);
         requestAnimationFrame(() => {
-          inputRef.current?.focus();
+          inputRef.current
         });
       }
     } catch (err) {
@@ -114,12 +117,12 @@ export function ChatInput({
             className="h-8 w-8"
             onPress={() => setAttachedFile(null)}
           >
-            <X size={16} className="text-zinc-500" />
+            <X size={16} color={colorScheme === "dark" ? "#a1a1aa" : "#71717a"} />
           </Button>
         </View>
       )}
 
-      <View className="p-4 flex-row items-end gap-2">
+      <View className={`${isCompact ? "px-3 py-2.5" : "p-4"} flex-row items-end gap-2`}>
         <Button
           variant="ghost"
           size="icon"
@@ -128,9 +131,7 @@ export function ChatInput({
         >
           <Paperclip
             size={20}
-            className={
-              colorScheme === "dark" ? "text-zinc-400" : "text-zinc-500"
-            }
+            color={colorScheme === "dark" ? "#a1a1aa" : "#71717a"}
           />
         </Button>
 
@@ -148,12 +149,17 @@ export function ChatInput({
             if (newHeight <= 100) setInputHeight(newHeight);
           }}
           style={{ height: Math.max(40, inputHeight) }}
-          className={`flex-1 rounded-2xl px-4 py-2.5 ${theme.inputBg} ${theme.text}`}
+          className={`flex-1 rounded-2xl ${isCompact ? "px-3" : "px-4"} py-2.5 ${theme.inputBg} ${theme.text}`}
           placeholderTextColor={colorScheme === "dark" ? "#71717a" : "#a1a1aa"}
         />
 
-        <Button className="h-10 px-4 rounded-2xl" onPress={handleSend}>
-          <Text className="font-semibold text-white">Send</Text>
+        <Button
+          className={`h-10 ${isCompact ? "px-3" : "px-4"} rounded-2xl bg-primary`}
+          onPress={handleSend}
+        >
+          <Text className={cn("font-semibold", colorScheme === "dark" ? "text-black" : "text-white")}>
+            Send
+          </Text>
         </Button>
       </View>
     </View>

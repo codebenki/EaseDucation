@@ -1,9 +1,11 @@
 import React, { useEffect, useState } from "react";
-import { View, Text, FlatList, Pressable } from "react-native";
+import { View, Text, FlatList, Pressable, useColorScheme, useWindowDimensions } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Drawer } from "expo-router/drawer";
-import { useRouter, usePathname, Href } from "expo-router";
+import { useRouter, usePathname } from "expo-router";
 import { supabase } from "../../services/supabase.service";
 import { MessageCircle, LogOut, Clock } from "lucide-react-native";
+import { cn } from "@/constants/utils";
 
 interface Thread {
   id: string;
@@ -14,6 +16,10 @@ function CustomSidebar(props: any) {
   const [threads, setThreads] = useState<Thread[]>([]);
   const router = useRouter();
   const pathname = usePathname();
+  const colorScheme = useColorScheme() ?? "dark";
+  const insets = useSafeAreaInsets();
+
+  const isDark = colorScheme === "dark";
 
   useEffect(() => {
     const fetchThreads = async () => {
@@ -26,9 +32,6 @@ function CustomSidebar(props: any) {
     fetchThreads();
   }, [pathname]);
 
-  /**
-   * Static Navigation Item
-   */
   const NavItem = ({
     label,
     icon: Icon,
@@ -43,26 +46,44 @@ function CustomSidebar(props: any) {
     return (
       <Pressable
         onPress={() => router.push(route as any)}
-        className={`flex-row items-center p-4 mx-2 rounded-xl ${
-          isActive ? "bg-white/10" : "active:bg-white/5"
-        }`}
+        className={cn(
+          "rounded-xl mx-2 my-0.5",
+          isActive ? (isDark ? "bg-zinc-800" : "bg-zinc-200") : "active:bg-zinc-500/10"
+        )}
       >
-        <Icon color={isActive ? "white" : "#999"} size={22} />
-        <Text
-          className={`ml-4 font-medium ${
-            isActive ? "text-white" : "text-gray-400"
-          }`}
-        >
-          {label}
-        </Text>
+        <View className="flex-row items-center gap-3.5 px-4 py-3.5">
+          <Icon
+            color={isActive ? (isDark ? "#ffffff" : "#111111") : (isDark ? "#a1a1aa" : "#71717a")}
+            size={22}
+          />
+          <Text
+            className={cn(
+              "font-medium text-base leading-6",
+              isActive
+                ? isDark ? "text-white font-semibold" : "text-zinc-900 font-semibold"
+                : isDark ? "text-zinc-400" : "text-zinc-600"
+            )}
+          >
+            {label}
+          </Text>
+        </View>
       </Pressable>
     );
   };
 
   return (
-    <View style={{ flex: 1, paddingTop: 60, backgroundColor: "#121212" }}>
+    <View
+      className={cn(
+        "flex-1 px-2",
+        isDark ? "bg-zinc-950" : "bg-zinc-50"
+      )}
+      style={{
+        paddingTop: Math.max(insets.top, 16) + 12,
+        paddingBottom: Math.max(insets.bottom, 16),
+      }}
+    >
       {/* 1. Main Navigation */}
-      <View className="mb-4">
+      <View className="mb-1">
         <NavItem
           label="New Chat"
           icon={MessageCircle}
@@ -70,12 +91,12 @@ function CustomSidebar(props: any) {
         />
       </View>
 
-      <View className="h-[1px] bg-white/10 mx-4 my-2" />
+      <View className={cn("mx-4 my-2 h-[1px]", isDark ? "bg-zinc-800" : "bg-zinc-200")} />
 
       {/* 2. Chat History */}
-      <View className="flex-row items-center px-6 py-4">
-        <Clock color="#666" size={16} />
-        <Text className="text-gray-500 font-bold uppercase text-xs ml-2 tracking-widest">
+      <View className="flex-row items-center px-6 py-2.5">
+        <Clock color={isDark ? "#71717a" : "#a1a1aa"} size={14} />
+        <Text className={cn("font-bold text-xs ml-2 tracking-widest uppercase", isDark ? "text-zinc-500" : "text-zinc-400")}>
           Recent History
         </Text>
       </View>
@@ -87,15 +108,17 @@ function CustomSidebar(props: any) {
         renderItem={({ item }) => (
           <Pressable
             onPress={() => {
-              // Object syntax avoids the "RelativePathString" TypeScript error
               router.push({
                 pathname: "/(drawer)/(tabs)/thread/[id]",
                 params: { id: item.id },
               });
             }}
-            className="px-6 py-3 active:bg-white/5"
+            className="mx-2 px-6 py-3.5 rounded-xl active:bg-zinc-500/10"
           >
-            <Text className="text-gray-300 text-base" numberOfLines={1}>
+            <Text
+              className={cn("text-base", isDark ? "text-zinc-300" : "text-zinc-700")}
+              numberOfLines={1}
+            >
               {item.title || "Untitled Conversation"}
             </Text>
           </Pressable>
@@ -103,7 +126,9 @@ function CustomSidebar(props: any) {
       />
 
       {/* 3. Footer Section */}
-      <View className="mt-auto mb-8 border-t border-white/5 pt-4">
+      <View
+        className={cn("mt-auto pt-2 border-t", isDark ? "border-zinc-800" : "border-zinc-200")}
+      >
         <NavItem label="Logout" icon={LogOut} route="/(drawer)/(tabs)/logout" />
       </View>
     </View>
@@ -111,16 +136,22 @@ function CustomSidebar(props: any) {
 }
 
 export default function DrawerLayout() {
+  const colorScheme = useColorScheme() ?? "dark";
+  const { width } = useWindowDimensions();
+  const isDark = colorScheme === "dark";
+
   return (
     <Drawer
       drawerContent={(props) => <CustomSidebar {...props} />}
       screenOptions={{
         headerShown: true,
         headerTitle: "EaseDucation",
-        headerStyle: { backgroundColor: "#121212" },
-        headerTintColor: "white",
-        drawerStyle: { width: "80%" },
-        overlayColor: "rgba(0,0,0,0.7)",
+        headerStyle: {
+          backgroundColor: isDark ? "#121212" : "#ffffff",
+        },
+        headerTintColor: isDark ? "#ffffff" : "#111111",
+        drawerStyle: { width: Math.min(width * 0.8, 340) },
+        overlayColor: "rgba(0,0,0,0.5)",
       }}
     >
       <Drawer.Screen name="(tabs)" options={{ drawerLabel: "App" }} />

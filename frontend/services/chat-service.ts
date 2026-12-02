@@ -1,3 +1,5 @@
+import Constants from "expo-constants";
+
 interface ChatResponse {
   answer: string;
   quiz_id: string;
@@ -5,21 +7,25 @@ interface ChatResponse {
 }
 
 interface SendMessageParams {
-  serverIp: string;
   formData: FormData;
   profilesId: string;
   threadId?: string;
   endpoint: string;
 }
 
+/** Same machine Metro is serving. Port matches `uvicorn --port 8010`. */
+function apiBaseUrl(): string {
+  const host = Constants.expoConfig?.hostUri?.split(":")[0] || "localhost";
+  return `http://${host}:8010`;
+}
+
 export async function sendChatMessage({
-  serverIp,
   formData,
   profilesId,
   threadId,
   endpoint,
 }: SendMessageParams): Promise<ChatResponse> {
-  const url = `http://${serverIp}:8010${endpoint}`;
+  const url = `${apiBaseUrl()}${endpoint}`;
 
   // Append context
   formData.append("profiles_id", profilesId);
@@ -53,4 +59,15 @@ export async function sendChatMessage({
     quiz_id: responseData?.quiz_id,
     thread_id: responseData?.thread_id,
   };
+}
+
+export async function sendQuiz(answers: any, quiz_id: any) {
+  return await fetch(`${apiBaseUrl()}/evaluate`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      quiz_id: quiz_id,
+      answers: answers,
+    }),
+  });
 }

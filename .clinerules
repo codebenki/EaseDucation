@@ -1,0 +1,4 @@
+# Git & Pull Request Workflow
+- Never commit directly to `main`. Always create a feature branch (`feat/...` or `fix/...`).
+- Use the GitHub CLI (`gh pr create`) to open pull requests after pushing to origin.
+- Include a concise summary of changes and testing notes in the PR description.

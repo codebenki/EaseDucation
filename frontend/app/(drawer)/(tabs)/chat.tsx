@@ -24,8 +24,6 @@ interface ChatProps {
 }
 
 export default function Chat({ initialMessages = [], threadId }: ChatProps) {
-  const url = process.env.EXPO_PUBLIC_SUPABASE_URL;
-  const serverIp = new URL(url ?? "").hostname;
   const colorScheme = useColorScheme() ?? "light";
   const headerHeight = useHeaderHeight();
   const insets = useSafeAreaInsets();
@@ -59,8 +57,15 @@ export default function Chat({ initialMessages = [], threadId }: ChatProps) {
   const currentTheme = themeClasses[colorScheme];
 
   async function handleQuizPress(quiz_id: string) {
-    router.push(`/(drawer)/(tabs)/quiz/${quiz_id}` as any);
+    router.push({
+      pathname: "/(drawer)/(tabs)/quiz/[id]",
+      params: {
+        id: quiz_id,
+        thread_id: threadId,
+      },
+    });
   }
+  // router issue. message bubble key issue
 
   async function handleSendMessage({
     formData,
@@ -96,7 +101,6 @@ export default function Chat({ initialMessages = [], threadId }: ChatProps) {
       // 2. Call the Service
       const pId = await getProfileId();
       const result = await sendChatMessage({
-        serverIp,
         formData,
         profilesId: pId,
         threadId,
@@ -108,26 +112,18 @@ export default function Chat({ initialMessages = [], threadId }: ChatProps) {
         id: (Date.now() + 1).toString(),
         role: "assistant",
         content: result.answer,
+        ...(result.quiz_id ? { quiz_id: result.quiz_id } : {}),
       };
-
-      if (result.quiz_id) {
-        setMessages((prev) => [
-          ...prev,
-          {
-            id: (Date.now() + 1).toString(),
-            role: "assistant",
-            content: result.answer,
-            quiz_id: result.quiz_id,
-          },
-        ]);
-      }
 
       setMessages((prev) => [...prev, aiMessage]);
 
       // 4. Navigation Logic
-      if (threadId == undefined) {
+      if (threadId == undefined && result.thread_id) {
         setMessages([]);
-        router.push(`/(drawer)/(tabs)/thread/${result.thread_id}` as any);
+        router.push({
+          pathname: "/(drawer)/(tabs)/thread/[id]",
+          params: { id: result.thread_id },
+        });
       }
     } catch (error) {
       console.error("Chat Error:", error);

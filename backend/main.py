@@ -1,9 +1,14 @@
 import os
 import json
+import re
 
 from dotenv import load_dotenv
-from fastapi import FastAPI, Form, UploadFile, File
+from fastapi import FastAPI, Form, Request, UploadFile, File
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
+from starlette.middleware.base import BaseHTTPMiddleware
+from fastapi.responses import JSONResponse
+from starlette.middleware.base import BaseHTTPMiddleware
 
 from llama_index.core import Settings
 from llama_index.llms.groq import Groq
@@ -16,6 +21,9 @@ from tools import create_tools
 from chat import save_message
 from chat_init import initialize_chat_session
 from quiz import update_quiz_prof_id
+from evaluate import evaluate_quiz
+
+from schemas import QuizEvaluation
 
 
 load_dotenv()
@@ -32,6 +40,32 @@ Settings.embed_model = HuggingFaceEmbedding(
 
 app = FastAPI()
 
+
+class CORSOnErrorMiddleware(BaseHTTPMiddleware):
+    """
+    Starlette's CORSMiddleware strips CORS headers from unhandled 500 responses.
+    This middleware sits outside it and re-stamps CORS headers on any error
+    so the browser sees the actual status code instead of 'Failed to fetch'.
+    """
+    async def dispatch(self, request: Request, call_next):
+        try:
+            response = await call_next(request)
+            return response
+        except Exception as exc:
+            origin = request.headers.get("origin", "*")
+            return JSONResponse(
+                status_code=500,
+                content={"message": str(exc)},
+                headers={
+                    "Access-Control-Allow-Origin": origin,
+                    "Access-Control-Allow-Credentials": "true",
+                },
+            )
+
+
+# Order matters: CORSOnErrorMiddleware must wrap CORSMiddleware so it can
+# catch exceptions that escape past it.
+app.add_middleware(CORSOnErrorMiddleware)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
@@ -39,6 +73,84 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+
+def _extract_quiz_id(response) -> str | None:
+    """
+    Try multiple places the agent may have put the quiz_id:
+    1. response.raw (Groq native format)
+    2. str(response) text content
+    """
+    candidates: list[str] = []
+
+    try:
+        candidates.append(response.raw["choices"][0]["message"]["content"])
+    except (AttributeError, KeyError, IndexError, TypeError):
+        pass
+
+    try:
+        text = str(response)
+        if text:
+            candidates.append(text)
+    except Exception:
+        pass
+
+    for text in candidates:
+        if not text:
+            continue
+        # Try direct JSON parse
+        try:
+            data = json.loads(text)
+            if isinstance(data, dict) and data.get("quiz_id"):
+                return data["quiz_id"]
+        except json.JSONDecodeError:
+            pass
+        # Try regex extraction (handles markdown code fences, etc.)
+        match = re.search(r'"quiz_id"\s*:\s*"([^"]+)"', text)
+        if match:
+            return match.group(1)
+
+    return None
+
+
+
+def _extract_quiz_id(response) -> str | None:
+    """
+    Try multiple places the agent may have put the quiz_id:
+    1. response.raw (Groq native format)
+    2. str(response) text content
+    """
+    candidates: list[str] = []
+
+    try:
+        candidates.append(response.raw["choices"][0]["message"]["content"])
+    except (AttributeError, KeyError, IndexError, TypeError):
+        pass
+
+    try:
+        text = str(response)
+        if text:
+            candidates.append(text)
+    except Exception:
+        pass
+
+    for text in candidates:
+        if not text:
+            continue
+        # Try direct JSON parse
+        try:
+            data = json.loads(text)
+            if isinstance(data, dict) and data.get("quiz_id"):
+                return data["quiz_id"]
+        except json.JSONDecodeError:
+            pass
+        # Try regex extraction (handles markdown code fences, etc.)
+        match = re.search(r'"quiz_id"\s*:\s*"([^"]+)"', text)
+        if match:
+            return match.group(1)
+
+    return None
+
 
 # --- 3. ENDPOINTS ---
 
@@ -88,7 +200,10 @@ async def quiz(
     file: UploadFile = File(None)
 ):
     session = await initialize_chat_session(message, thread_id, profiles_id, file)
-    tools = create_tools(session['index'])
+
+    # Collect quiz_ids saved by the tool during the agent run
+    saved_quiz_ids: list[str] = []
+    tools = create_tools(session['index'], saved_quiz_ids)
 
     quiz_schema = """
     {
@@ -144,11 +259,15 @@ async def quiz(
         verbose=False
     )
 
-    quiz_id = json.loads(response.raw["choices"][0]["message"]["content"])["quiz_id"]
-    # commit first before making start quiz ui
+    # Prefer quiz_id captured directly from the tool call; fall back to parsing agent text
+    quiz_id = saved_quiz_ids[-1] if saved_quiz_ids else _extract_quiz_id(response)
+
+    if not quiz_id:
+        answer = str(response) or "Failed to generate quiz."
+        await save_message(session['thread_id'], 'assistant', answer, profiles_id)
+        return {'thread_id': session['thread_id'], 'answer': answer}
 
     await save_message(session['thread_id'], 'assistant', "Quiz Generated!", profiles_id)
-
     await update_quiz_prof_id(quiz_id, profiles_id)
 
     return {
@@ -156,6 +275,11 @@ async def quiz(
         'thread_id': session['thread_id'],
         'answer': "Quiz Generated!"
     }
+
+@app.post("/evaluate")
+async def evaluate(payload: QuizEvaluation):
+    result =  await evaluate_quiz(payload)
+    return result
 
 if __name__ == "__main__":
     import uvicorn

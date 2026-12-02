@@ -43,7 +43,7 @@ def save_quiz_to_db(quiz_data: dict):
         return f"ERROR: The save failed. {str(e)}"
 
 # This combines both tools for the Agent
-def create_tools(index):
+def create_tools(index, saved_quiz_ids: list | None = None):
     query_engine = index.as_query_engine(similarity_top_k=5)
     
     query_tool = QueryEngineTool(
@@ -54,8 +54,16 @@ def create_tools(index):
         )
     )
 
+    def _save_quiz(quiz_data: dict):
+        """Call this to save a quiz. Input is a JSON with 'title' and 'questions' array."""
+        result = save_quiz_to_db(quiz_data)
+        # Capture the quiz_id so the endpoint can use it without fragile response parsing
+        if saved_quiz_ids is not None and isinstance(result, dict) and "quiz_id" in result:
+            saved_quiz_ids.append(result["quiz_id"])
+        return result
+
     save_quiz = FunctionTool.from_defaults(
-        fn=save_quiz_to_db,
+        fn=_save_quiz,
         name="save_quiz",
         description="Call this to save a quiz. Input is a JSON with 'title' and 'questions' array."
     )
