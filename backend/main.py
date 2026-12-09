@@ -277,8 +277,8 @@ async def quiz(
     }
 
 @app.post("/evaluate")
-async def evaluate(payload: QuizEvaluation):
-    result =  await evaluate_quiz(payload)
+async def evaluate(payload: QuizEvaluation, profiles_id: str = Form(None), thread_id: str = Form(None)):
+    result = await evaluate_quiz(payload, profiles_id=profiles_id, thread_id=thread_id)
     return result
 
 if __name__ == "__main__":
