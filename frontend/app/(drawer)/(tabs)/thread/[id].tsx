@@ -7,8 +7,10 @@ import { View, useColorScheme } from "react-native";
 
 interface Message {
   id: string;
-  role: string;
+  role: "user" | "assistant";
   content: string;
+  quiz_id?: string;
+  fileName?: string;
 }
 
 export default function Thread() {
@@ -23,11 +25,18 @@ export default function Thread() {
       try {
         const { data, error } = await supabase
           .from("chat_messages")
-          .select("id, role, content")
+          .select("id, role, content, quiz_id, file_name")
           .eq("thread_id", id)
           .order("created_at", { ascending: true });
         if (error) throw error;
-        if (data) setMessages(data as Message[]);
+        if (data) {
+          // Map file_name to fileName for consistency
+          const mapped = data.map((msg: any) => ({
+            ...msg,
+            fileName: msg.file_name,
+          }));
+          setMessages(mapped as Message[]);
+        }
       } catch (error) {
         console.error("Failed to fetch thread messages:", error);
       } finally {

@@ -5,8 +5,8 @@ import { useColorScheme } from "@/hooks/use-color-scheme";
 import { getProfileId } from "@/services/supabase.service";
 import { sendChatMessage } from "@/services/chat-service"; // Import the service 
 import { useHeaderHeight } from "@react-navigation/elements";
-import { useRouter } from "expo-router";
-import React, { useState, useEffect } from "react";
+import { useRouter, useFocusEffect } from "expo-router";
+import React, { useState, useEffect, useCallback } from "react";
 import { KeyboardAvoidingView, Platform, Pressable, View } from "react-native"; 
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { supabase } from "@/services/supabase.service";
@@ -76,12 +76,14 @@ export default function Chat({ initialMessages = [], threadId }: ChatProps) {
 
   const currentTheme = themeClasses[colorScheme];
 
-  // Fetch evaluations for this thread's quizzes
-  useEffect(() => {
-    if (threadId) {
-      fetchEvaluations();
-    }
-  }, [threadId]);
+  // Fetch evaluations for this thread's quizzes (on every focus)
+  useFocusEffect(
+    useCallback(() => {
+      if (threadId) {
+        fetchEvaluations();
+      }
+    }, [threadId])
+  );
 
   async function fetchEvaluations() {
     try {

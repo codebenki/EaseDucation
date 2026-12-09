@@ -277,7 +277,15 @@ async def quiz(
     }
 
 @app.post("/evaluate")
-async def evaluate(payload: QuizEvaluation, profiles_id: str = Form(None), thread_id: str = Form(None)):
+async def evaluate(
+    quiz_id: str = Form(...),
+    answers: str = Form(...),
+    profiles_id: str = Form(None),
+    thread_id: str = Form(None)
+):
+    import json
+    from schemas import QuizEvaluation
+    payload = QuizEvaluation(quiz_id=quiz_id, answers=json.loads(answers))
     result = await evaluate_quiz(payload, profiles_id=profiles_id, thread_id=thread_id)
     return result
 
