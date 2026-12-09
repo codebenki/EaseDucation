@@ -267,7 +267,7 @@ async def quiz(
         await save_message(session['thread_id'], 'assistant', answer, profiles_id)
         return {'thread_id': session['thread_id'], 'answer': answer}
 
-    await save_message(session['thread_id'], 'assistant', "Quiz Generated!", profiles_id)
+    await save_message(session['thread_id'], 'assistant', "Quiz Generated!", profiles_id, quiz_id=quiz_id)
     await update_quiz_prof_id(quiz_id, profiles_id)
 
     return {
