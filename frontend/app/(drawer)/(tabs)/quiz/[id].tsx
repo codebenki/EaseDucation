@@ -152,16 +152,18 @@ export default function QuizSession() {
     return (
       <View
         className={cn(
-          "flex-1 p-6",
+          "flex-1 p-6 items-center",
           isDark ? "bg-zinc-950" : "bg-white"
         )}
         key={id}
       >
         <ScrollView contentContainerStyle={{ paddingBottom: 40 }}>
-          {/* Header */}
-          <View
+          {/* Centering wrapper for web compatibility */}
+          <View style={{ width: '100%', alignItems: 'center', flexDirection: 'column' }}>
+            {/* Header */}
+            <View
             className={cn(
-              "w-full max-w-[400px] p-6 rounded-2xl border items-center gap-3 mb-6",
+              "max-w-[400px] p-6 rounded-2xl border items-center gap-3 mb-6",
               isDark ? "bg-zinc-900 border-zinc-800" : "bg-zinc-50 border-zinc-200"
             )}
           >
@@ -177,7 +179,7 @@ export default function QuizSession() {
           </View>
 
           {/* Review Section */}
-          <View className={cn("w-full max-w-[400px]", isDark ? "text-white" : "text-zinc-900")}>
+          <View className={cn("max-w-[400px] self-center", isDark ? "text-white" : "text-zinc-900")}>
             <Text className={cn("text-xl font-bold mb-4", isDark ? "text-white" : "text-zinc-900")}>
               Review Your Answers
             </Text>
@@ -254,6 +256,8 @@ export default function QuizSession() {
               </View>
             </Pressable>
           </View>
+          </View>
+          {/* End centering wrapper */}
         </ScrollView>
       </View>
     );
