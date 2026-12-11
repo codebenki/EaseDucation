@@ -13,6 +13,24 @@ interface SendMessageParams {
   endpoint: string;
 }
 
+interface QuestionReview {
+  question_text: string;
+  user_answer_idx: number | null;
+  user_answer_text: string | null;
+  correct_answer_idx: number;
+  correct_answer_text: string;
+  explanation: string;
+  is_correct: boolean;
+}
+
+interface QuizEvaluationResponse {
+  evaluation_id: string;
+  score: number;
+  total: number;
+  percentage: number;
+  review: QuestionReview[];
+}
+
 /** Same machine Metro is serving. Port matches `uvicorn --port 8010`. */
 function apiBaseUrl(): string {
   const host = Constants.expoConfig?.hostUri?.split(":")[0] || "localhost";
@@ -61,13 +79,39 @@ export async function sendChatMessage({
   };
 }
 
-export async function sendQuiz(answers: any, quiz_id: any) {
-  return await fetch(`${apiBaseUrl()}/evaluate`, {
+export async function sendQuiz(
+  answers: (number | null)[],
+  quiz_id: string,
+  profilesId: string,
+  threadId?: string
+): Promise<QuizEvaluationResponse> {
+  const formData = new FormData();
+  formData.append("quiz_id", quiz_id);
+  formData.append("answers", JSON.stringify(answers));
+  formData.append("profiles_id", profilesId);
+  if (threadId) {
+    formData.append("thread_id", threadId);
+  }
+
+  const response = await fetch(`${apiBaseUrl()}/evaluate`, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      quiz_id: quiz_id,
-      answers: answers,
-    }),
+    body: formData,
   });
+
+  const responseText = await response.text();
+  let responseData: any = null;
+
+  if (responseText) {
+    try {
+      responseData = JSON.parse(responseText);
+    } catch {
+      responseData = { error: responseText };
+    }
+  }
+
+  if (!response.ok) {
+    throw new Error(responseData?.error || responseData?.message || "Evaluation failed");
+  }
+
+  return responseData as QuizEvaluationResponse;
 }

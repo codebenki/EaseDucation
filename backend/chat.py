@@ -21,14 +21,20 @@ async def get_memory(thread_id: str):
         for msg in db_messages
     ]
 
-async def save_message(thread_id: str, role: str, content: str, profiles_id: str):
+async def save_message(thread_id: str, role: str, content: str, profiles_id: str, quiz_id: str = None, file_name: str = None):
     """Saves a single message to the Supabase table."""
-    supabase.table("chat_messages").insert({
+    data = {
         "profiles_id": profiles_id,
         "thread_id": thread_id,
         "role": role,
         "content": content
-    }).execute()
+    }
+    if quiz_id:
+        data["quiz_id"] = quiz_id
+    if file_name:
+        data["file_name"] = file_name
+    
+    supabase.table("chat_messages").insert(data).execute()
 
 async def create_thread(first_message: str, profiles_id: str):
     """Creates a thread and generates a title from the first message."""

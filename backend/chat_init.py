@@ -14,7 +14,7 @@ async def initialize_chat_session(message: str, thread_id: str, profiles_id: str
         thread_id = await create_thread(message, profiles_id)
     
     history = await get_memory(thread_id)
-    await save_message(thread_id, 'user', message, profiles_id)
+    await save_message(thread_id, 'user', message, profiles_id, file_name=file_name)
 
     # A. Indexing/Retrieving from Supabase
     if file:

@@ -1,13 +1,13 @@
 import React from "react";
 import { ScrollView, Text, View, Pressable, useWindowDimensions } from "react-native";
-import { ChatMessage } from "../../app/(drawer)/(tabs)/chat";
+import { ChatMessage, QuizEvaluation } from "../../app/(drawer)/(tabs)/chat";
 import { Rocket } from "lucide-react-native";
 
 interface MessageListProps {
   messages: ChatMessage[];
   isLoading: boolean;
   colorScheme: "light" | "dark";
-  onQuizPress: (quizId: string) => void;
+  onQuizPress: (quizId: string, evaluation?: QuizEvaluation) => void;
   theme: {
     text: string;
     inputBg: string;
@@ -53,18 +53,23 @@ export function MessageList({
             {/* Message Content */}
             <Text className={msg.role === "user" ? "text-white" : theme.text}>
               {msg.content}
+              {msg.evaluation && msg.role === "assistant" && (
+                <Text className={`mt-2 text-sm font-semibold ${theme.text}`}>
+                  {"\n"}Completed: {msg.evaluation.score} / {msg.evaluation.total} ({msg.evaluation.percentage}%)
+                </Text>
+              )}
             </Text>
 
             {/* QUIZ ACTION CARD */}
-            {msg.quiz_id && (
+            {msg.quiz_id && msg.role === "assistant" && (
               <View className="mt-3 border-t border-zinc-500/20 pt-3">
                 <Text
                   className={`text-xs font-bold mb-2 ${theme.text} opacity-70`}
                 >
-                  READY TO TEST YOUR KNOWLEDGE?
+                  {msg.evaluation ? "QUIZ COMPLETED - REVIEW YOUR ANSWERS" : "READY TO TEST YOUR KNOWLEDGE?"}
                 </Text>
                 <Pressable
-                  onPress={() => onQuizPress(msg.quiz_id!)}
+                  onPress={() => onQuizPress(msg.quiz_id!, msg.evaluation)}
                   className="w-full bg-[#58CC02] active:bg-[#46A302] rounded-xl py-3.5 flex-row items-center justify-center gap-2 border-b-4 border-[#46A302] shadow-sm"
                   style={({ pressed }) => ({
                     backgroundColor: pressed ? "#46A302" : "#58CC02",
@@ -77,7 +82,7 @@ export function MessageList({
                     className="text-white font-black tracking-widest text-sm"
                     style={{ color: "#ffffff" }}
                   >
-                    START QUIZ
+                    {msg.evaluation ? "REVIEW QUIZ" : "START QUIZ"}
                   </Text>
                   <Rocket size={16} color="#ffffff" />
                 </Pressable>

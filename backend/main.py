@@ -267,7 +267,7 @@ async def quiz(
         await save_message(session['thread_id'], 'assistant', answer, profiles_id)
         return {'thread_id': session['thread_id'], 'answer': answer}
 
-    await save_message(session['thread_id'], 'assistant', "Quiz Generated!", profiles_id)
+    await save_message(session['thread_id'], 'assistant', "Quiz Generated!", profiles_id, quiz_id=quiz_id)
     await update_quiz_prof_id(quiz_id, profiles_id)
 
     return {
@@ -277,8 +277,16 @@ async def quiz(
     }
 
 @app.post("/evaluate")
-async def evaluate(payload: QuizEvaluation):
-    result =  await evaluate_quiz(payload)
+async def evaluate(
+    quiz_id: str = Form(...),
+    answers: str = Form(...),
+    profiles_id: str = Form(None),
+    thread_id: str = Form(None)
+):
+    import json
+    from schemas import QuizEvaluation
+    payload = QuizEvaluation(quiz_id=quiz_id, answers=json.loads(answers))
+    result = await evaluate_quiz(payload, profiles_id=profiles_id, thread_id=thread_id)
     return result
 
 if __name__ == "__main__":
