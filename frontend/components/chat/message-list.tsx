@@ -1,7 +1,8 @@
-import React from "react";
+import React, { forwardRef, useImperativeHandle, useRef, useLayoutEffect } from "react";
 import { ScrollView, Text, View, Pressable, useWindowDimensions } from "react-native";
 import { ChatMessage, QuizEvaluation } from "../../app/(drawer)/(tabs)/chat";
 import { Rocket } from "lucide-react-native";
+import { MarkdownView } from "./markdown-view";
 
 interface MessageListProps {
   messages: ChatMessage[];
@@ -12,16 +13,47 @@ interface MessageListProps {
     text: string;
     inputBg: string;
     previewBg: string;
+    border: string;
   };
 }
 
-export function MessageList({
-  messages,
-  isLoading,
-  colorScheme,
-  onQuizPress,
-  theme,
-}: MessageListProps) {
+interface MessageListRef {
+  scrollToEnd: () => void;
+}
+
+export const MessageList = forwardRef<MessageListRef, MessageListProps>(
+  (
+    {
+      messages,
+      isLoading,
+      colorScheme,
+      onQuizPress,
+      theme,
+    }: MessageListProps,
+    ref: React.Ref<MessageListRef>
+  ) => {
+  const scrollViewRef = useRef<any>(null);
+
+  // Animation config with ease-out
+  const scrollAnimation = {
+    duration: 400,
+    easing: "ease-out" as const,
+  };
+
+  useImperativeHandle(ref, () => ({
+    scrollToEnd: () => {
+      scrollViewRef.current?.scrollToEnd({ animated: scrollAnimation });
+    },
+  }));
+
+  // Auto-scroll to bottom when messages or loading state changes
+  // useLayoutEffect fires synchronously after layout, ensuring scrollView is ready
+  useLayoutEffect(() => {
+    if (scrollViewRef.current) {
+      scrollViewRef.current?.scrollToEnd({ animated: scrollAnimation });
+    }
+  }, [messages.length, isLoading]);
+
   const isDark = colorScheme === "dark";
   const { width } = useWindowDimensions();
   const isCompact = width < 380;
@@ -31,6 +63,7 @@ export function MessageList({
 
   return (
     <ScrollView
+      ref={scrollViewRef}
       className={`flex-1 ${isCompact ? "px-3" : "px-4"}`}
       contentContainerStyle={{ flexGrow: 1, paddingVertical: isCompact ? 14 : 20 }}
       keyboardDismissMode="on-drag"
@@ -51,14 +84,18 @@ export function MessageList({
             }`}
           >
             {/* Message Content */}
-            <Text className={msg.role === "user" ? "text-white" : theme.text}>
-              {msg.content}
-              {msg.evaluation && msg.role === "assistant" && (
-                <Text className={`mt-2 text-sm font-semibold ${theme.text}`}>
-                  {"\n"}Completed: {msg.evaluation.score} / {msg.evaluation.total} ({msg.evaluation.percentage}%)
-                </Text>
-              )}
-            </Text>
+            {msg.role === "user" ? (
+              <Text className="text-white">{msg.content}</Text>
+            ) : (
+              <>
+                <MarkdownView content={msg.content} colorScheme={colorScheme} theme={theme} />
+                {msg.evaluation && (
+                  <Text className={`mt-2 text-sm font-semibold ${theme.text}`}>
+                    {"\n"}Completed: {msg.evaluation.score} / {msg.evaluation.total} ({msg.evaluation.percentage}%)
+                  </Text>
+                )}
+              </>
+            )}
 
             {/* QUIZ ACTION CARD */}
             {msg.quiz_id && msg.role === "assistant" && (
@@ -112,4 +149,4 @@ export function MessageList({
       )}
     </ScrollView>
   );
-}
+});
