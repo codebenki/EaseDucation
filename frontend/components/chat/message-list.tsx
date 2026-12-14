@@ -2,6 +2,7 @@ import React from "react";
 import { ScrollView, Text, View, Pressable, useWindowDimensions } from "react-native";
 import { ChatMessage, QuizEvaluation } from "../../app/(drawer)/(tabs)/chat";
 import { Rocket } from "lucide-react-native";
+import { MarkdownView } from "./markdown-view";
 
 interface MessageListProps {
   messages: ChatMessage[];
@@ -12,6 +13,7 @@ interface MessageListProps {
     text: string;
     inputBg: string;
     previewBg: string;
+    border: string;
   };
 }
 
@@ -51,14 +53,18 @@ export function MessageList({
             }`}
           >
             {/* Message Content */}
-            <Text className={msg.role === "user" ? "text-white" : theme.text}>
-              {msg.content}
-              {msg.evaluation && msg.role === "assistant" && (
-                <Text className={`mt-2 text-sm font-semibold ${theme.text}`}>
-                  {"\n"}Completed: {msg.evaluation.score} / {msg.evaluation.total} ({msg.evaluation.percentage}%)
-                </Text>
-              )}
-            </Text>
+            {msg.role === "user" ? (
+              <Text className="text-white">{msg.content}</Text>
+            ) : (
+              <>
+                <MarkdownView content={msg.content} colorScheme={colorScheme} theme={theme} />
+                {msg.evaluation && (
+                  <Text className={`mt-2 text-sm font-semibold ${theme.text}`}>
+                    {"\n"}Completed: {msg.evaluation.score} / {msg.evaluation.total} ({msg.evaluation.percentage}%)
+                  </Text>
+                )}
+              </>
+            )}
 
             {/* QUIZ ACTION CARD */}
             {msg.quiz_id && msg.role === "assistant" && (
