@@ -4,7 +4,7 @@ import { ChatTheme, ColorScheme } from "@/types/chat";
 import { decodeHtmlEntities } from "@/utils/markdown-text";
 import { CodeBlock } from "./code-block";
 import { extractTable, MarkdownTable } from "./markdown-table";
-import { renderInlineTokens } from "./render-inline";
+import { collectUntilClose, renderInlineTokens } from "./render-inline";
 import { getBlockquoteBg, getBlockquoteBorder, getHrColor } from "./styles";
 
 const HEADING_STYLES = {
@@ -16,7 +16,75 @@ const HEADING_STYLES = {
   6: "text-xs font-medium mb-1 mt-2",
 };
 
-export function renderBlockToken(
+/**
+ * Render a list of block tokens. Lists and blockquotes render their own
+ * contents, so their inner tokens are skipped here.
+ */
+export function renderBlocks(
+  tokens: any[],
+  theme: ChatTheme,
+  colorScheme: ColorScheme
+): React.ReactNode[] {
+  const blocks: React.ReactNode[] = [];
+
+  for (let i = 0; i < tokens.length; i++) {
+    const container = tokens[i].type.match(/^(bullet_list|ordered_list|blockquote)_open$/);
+    if (container) {
+      const { content, end } = collectUntilClose(tokens, i, container[1]);
+      blocks.push(
+        container[1] === "blockquote"
+          ? renderBlockquote(content, i, theme, colorScheme)
+          : renderList(tokens[i], content, i, theme, colorScheme)
+      );
+      i = end;
+    } else {
+      const rendered = renderBlockToken(tokens[i], i, tokens, theme, colorScheme);
+      if (rendered) blocks.push(rendered);
+    }
+  }
+
+  return blocks;
+}
+
+function renderList(
+  listToken: any,
+  content: any[],
+  key: number,
+  theme: ChatTheme,
+  colorScheme: ColorScheme
+) {
+  const items: any[][] = [];
+  for (let i = 0; i < content.length; i++) {
+    const item = collectUntilClose(content, i, "list_item");
+    items.push(item.content);
+    i = item.end;
+  }
+  const isOrdered = listToken.type === "ordered_list_open";
+  const start = Number(listToken.attrGet("start") ?? 1);
+
+  return (
+    <View key={key} className="ml-4 mb-2 gap-1">
+      {items.map((item, i) => (
+        <View key={i} className="flex-row">
+          <Text className={`${theme.text} leading-relaxed mr-2 ${isOrdered ? "min-w-6" : ""}`}>
+            {isOrdered ? `${start + i}.` : "•"}
+          </Text>
+          <View className="shrink">{renderBlocks(item, theme, colorScheme)}</View>
+        </View>
+      ))}
+    </View>
+  );
+}
+
+function renderBlockquote(content: any[], key: number, theme: ChatTheme, colorScheme: ColorScheme) {
+  return (
+    <View key={key} className={`my-3 pl-3 border-l-4 ${getBlockquoteBorder(colorScheme)} ${getBlockquoteBg(colorScheme)} rounded-r-lg`}>
+      {renderBlocks(content, { ...theme, text: `${theme.text} italic` }, colorScheme)}
+    </View>
+  );
+}
+
+function renderBlockToken(
   token: any,
   index: number,
   tokens: any[],
@@ -41,71 +109,12 @@ export function renderBlockToken(
       const nextToken = tokens[index + 1];
       if (nextToken?.type === "inline") {
         return (
-          <Text key={index} className={`${textColor} leading-relaxed mb-2`}>
+          <Text key={index} className={`${textColor} leading-relaxed ${token.hidden ? "" : "mb-2"}`}>
             {renderInlineTokens(nextToken.children || [], 0, theme, colorScheme)}
           </Text>
         );
       }
       return null;
-    }
-
-    case "bullet_list_open": {
-      const items: any[] = [];
-      let j = index + 1;
-      let depth = 1;
-      while (j < tokens.length && depth > 0) {
-        if (tokens[j].type === "bullet_list_open") depth++;
-        else if (tokens[j].type === "bullet_list_close") depth--;
-        else if (tokens[j].type === "list_item_open" && depth === 1) {
-          const inlineToken = tokens[j + 1];
-          if (inlineToken?.type === "inline") {
-            items.push(inlineToken.children || []);
-          }
-        }
-        j++;
-      }
-      return (
-        <View key={index} className="ml-4 mb-2 space-y-1">
-          {items.map((itemChildren, i) => (
-            <View key={i} className="flex-row">
-              <Text className={`${textColor} mr-2`}>•</Text>
-              <Text className={textColor}>
-                {renderInlineTokens(itemChildren, 0, theme, colorScheme)}
-              </Text>
-            </View>
-          ))}
-        </View>
-      );
-    }
-
-    case "ordered_list_open": {
-      const items: any[] = [];
-      let j = index + 1;
-      let depth = 1;
-      let itemIndex = 1;
-      while (j < tokens.length && depth > 0) {
-        if (tokens[j].type === "ordered_list_open") depth++;
-        else if (tokens[j].type === "ordered_list_close") depth--;
-        else if (tokens[j].type === "list_item_open" && depth === 1) {
-          const inlineToken = tokens[j + 1];
-          if (inlineToken?.type === "inline") {
-            items.push({ index: itemIndex++, children: inlineToken.children || [] });
-          }
-        }
-        j++;
-      }
-      return (
-        <View key={index} className="ml-4 mb-2 space-y-1">
-          {items.map((item) => (
-            <View key={item.index} className="flex-row">
-              <Text className={`${textColor} mr-2 w-6`}>{item.index}.</Text>
-              <Text className={textColor}>
-                {renderInlineTokens(item.children, 0, theme, colorScheme)}
-              </Text>
-            </View>
-          ))}
-        </View>
-      );
     }
 
     case "code_block":
@@ -125,29 +134,6 @@ export function renderBlockToken(
           colorScheme={colorScheme}
           theme={theme}
         />
-      );
-    }
-
-    case "blockquote_open": {
-      const items: any[] = [];
-      let j = index + 1;
-      let depth = 1;
-      while (j < tokens.length && depth > 0) {
-        if (tokens[j].type === "blockquote_open") depth++;
-        else if (tokens[j].type === "blockquote_close") depth--;
-        else if (tokens[j].type === "inline" && depth === 1) {
-          items.push(tokens[j].children || []);
-        }
-        j++;
-      }
-      return (
-        <View key={index} className={`my-3 pl-3 border-l-4 ${getBlockquoteBorder(colorScheme)} ${getBlockquoteBg(colorScheme)} rounded-r-lg`}>
-          {items.map((itemChildren, i) => (
-            <Text key={i} className={`${textColor} italic leading-relaxed`}>
-              {renderInlineTokens(itemChildren, 0, theme, colorScheme)}
-            </Text>
-          ))}
-        </View>
       );
     }
 

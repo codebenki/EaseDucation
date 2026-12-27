@@ -8,7 +8,7 @@ import { getInlineCodeBg, getLinkColor } from "./styles";
  * Collect the tokens between `<kind>_open` at `start` and its matching `<kind>_close`.
  * `end` is the index of the closing token.
  */
-function collectUntilClose(tokens: any[], start: number, kind: string) {
+export function collectUntilClose(tokens: any[], start: number, kind: string) {
   const content: any[] = [];
   let depth = 1;
   let j = start + 1;
@@ -88,7 +88,7 @@ export function renderInlineTokens(
       );
       index = end;
     } else if (token.type === "softbreak" || token.type === "hardbreak") {
-      children.push(<Text key={index}>\n</Text>);
+      children.push(<Text key={index}>{"\n"}</Text>);
     }
 
     index++;
