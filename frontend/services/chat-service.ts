@@ -1,4 +1,5 @@
 import Constants from "expo-constants";
+import { QuizEvaluation } from "@/types/quiz";
 import { supabase } from "./supabase.service";
 
 interface ChatResponse {
@@ -11,24 +12,6 @@ interface SendMessageParams {
   formData: FormData;
   threadId?: string;
   endpoint: string;
-}
-
-interface QuestionReview {
-  question_text: string;
-  user_answer_idx: number | null;
-  user_answer_text: string | null;
-  correct_answer_idx: number;
-  correct_answer_text: string;
-  explanation: string;
-  is_correct: boolean;
-}
-
-interface QuizEvaluationResponse {
-  evaluation_id: string;
-  score: number;
-  total: number;
-  percentage: number;
-  review: QuestionReview[];
 }
 
 /** Same machine Metro is serving. Port matches `uvicorn --port 8010`. */
@@ -86,7 +69,7 @@ export async function sendQuiz(
   answers: Record<string, number | null>,
   quiz_id: string,
   threadId?: string
-): Promise<QuizEvaluationResponse> {
+): Promise<QuizEvaluation> {
   const formData = new FormData();
   formData.append("quiz_id", quiz_id);
   formData.append("answers", JSON.stringify(answers));
@@ -115,5 +98,5 @@ export async function sendQuiz(
     throw new Error(responseData?.detail || responseData?.message || "Evaluation failed");
   }
 
-  return responseData as QuizEvaluationResponse;
+  return responseData as QuizEvaluation;
 }

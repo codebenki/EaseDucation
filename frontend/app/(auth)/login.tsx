@@ -7,8 +7,7 @@ import {
   CardFooter,
   CardHeader,
 } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import { AuthField } from "@/components/auth/auth-field";
 import { useRouter } from "expo-router";
 import { Eye, EyeOff, UserRound } from "lucide-react-native";
 import { useState } from "react";
@@ -106,51 +105,23 @@ export default function Login() {
 
           <CardContent className="px-6 py-4">
             <View className="gap-4">
-              <View className="gap-1.5">
-                <Label
-                  htmlFor="email"
-                  className={isDark ? "text-zinc-200" : "text-zinc-700"}
-                >
-                  Email
-                </Label>
-                <Input
-                  id="email"
-                  value={email}
-                  autoComplete="email"
-                  onChangeText={(text) => setEmail(text)}
-                  placeholder="user@example.com"
-                  placeholderTextColor={isDark ? "#71717a" : "#a1a1aa"}
-                  className={cn(
-                    "rounded-xl",
-                    isDark
-                      ? "bg-zinc-800/80 text-white border-zinc-700"
-                      : "bg-zinc-100 text-zinc-900 border-zinc-200"
-                  )}
-                />
-              </View>
+              <AuthField
+                id="email"
+                label="Email"
+                value={email}
+                autoComplete="email"
+                onChangeText={setEmail}
+                placeholder="user@example.com"
+              />
 
-              <View className="gap-1.5">
-                <Label
-                  htmlFor="password"
-                  className={isDark ? "text-zinc-200" : "text-zinc-700"}
-                >
-                  Password
-                </Label>
-                <View className="flex-row gap-2">
-                  <Input
-                    id="password"
-                    value={password}
-                    secureTextEntry={secureText}
-                    onChangeText={(text) => setPassword(text)}
-                    placeholder="••••••••"
-                    placeholderTextColor={isDark ? "#71717a" : "#a1a1aa"}
-                    className={cn(
-                      "flex-1 rounded-xl",
-                      isDark
-                        ? "bg-zinc-800/80 text-white border-zinc-700"
-                        : "bg-zinc-100 text-zinc-900 border-zinc-200"
-                    )}
-                  />
+              <AuthField
+                id="password"
+                label="Password"
+                value={password}
+                secureTextEntry={secureText}
+                onChangeText={setPassword}
+                placeholder="••••••••"
+                trailing={
                   <Pressable
                     onPress={() => setSecureText(!secureText)}
                     className={cn(
@@ -166,8 +137,8 @@ export default function Login() {
                       <EyeOff size={20} color={isDark ? "#a1a1aa" : "#71717a"} />
                     )}
                   </Pressable>
-                </View>
-              </View>
+                }
+              />
             </View>
           </CardContent>
 

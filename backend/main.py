@@ -1,25 +1,20 @@
 import os
 
 from dotenv import load_dotenv
-from fastapi import Depends, FastAPI, Form, Request, UploadFile, File
+from fastapi import Depends, FastAPI, Form, UploadFile, File
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
-from starlette.middleware.base import BaseHTTPMiddleware
-from fastapi.responses import JSONResponse
-from starlette.middleware.base import BaseHTTPMiddleware
 
 from llama_index.core import Settings
 from llama_index.llms.groq import Groq
 from llama_index.embeddings.huggingface import HuggingFaceEmbedding
-from llama_index.core.agent.workflow import FunctionAgent
 from llama_index.core.llms import ChatMessage
-from llama_index.core.workflow import Context
 
 from auth import get_current_user_id
-from tools import create_tools
 from chat import save_message
 from chat_init import initialize_chat_session
+from middleware import CORSOnErrorMiddleware
 from quiz import update_quiz_prof_id
+from quiz_agent import generate_quiz
 from evaluate import evaluate_quiz
 
 from schemas import QuizEvaluation
@@ -38,28 +33,6 @@ Settings.embed_model = HuggingFaceEmbedding(
 )
 
 app = FastAPI()
-
-
-class CORSOnErrorMiddleware(BaseHTTPMiddleware):
-    """
-    Starlette's CORSMiddleware strips CORS headers from unhandled 500 responses.
-    This middleware sits outside it and re-stamps CORS headers on any error
-    so the browser sees the actual status code instead of 'Failed to fetch'.
-    """
-    async def dispatch(self, request: Request, call_next):
-        try:
-            response = await call_next(request)
-            return response
-        except Exception as exc:
-            origin = request.headers.get("origin", "*")
-            return JSONResponse(
-                status_code=500,
-                content={"message": str(exc)},
-                headers={
-                    "Access-Control-Allow-Origin": origin,
-                    "Access-Control-Allow-Credentials": "true",
-                },
-            )
 
 
 # Order matters: CORSOnErrorMiddleware must wrap CORSMiddleware so it can
@@ -123,69 +96,10 @@ async def quiz(
 ):
     session = await initialize_chat_session(message, thread_id, profiles_id, file)
 
-    # Collect quiz_ids saved by the tool during the agent run
-    saved_quiz_ids: list[str] = []
-    tools = create_tools(session['index'], profiles_id, saved_quiz_ids)
-
-    quiz_schema = """
-    {
-        "title": "Quiz Title",
-        "questions": [
-            {"text": "string", "options": ["a", "b", "c", "d"], "correct_idx": int, "explanation": "string"}
-        ]
-    }
-    """
-    quiz_result_schema = """{ "quiz_id": "string" }"""
-
-    agent_prompt = f"""
-    You are a Quiz Generation Engine. 
-
-    SCHEMA:
-    You must generate a list of questions where each object follows this EXACT structure:
-    {quiz_schema}
-
-    RESPONSE SCHEMA:
-    ONLY return this EXACT structure: {quiz_result_schema}
-
-    STRICT RULES:
-    1. 'correct_idx' MUST be an integer (0-3).
-    2. 'options' MUST be an array of exactly 4 strings.
-    3. Once you have built this structure, pass it to 'save_quiz' immediately.
-    4. Do NOT add any extra fields or change the key names.
-    5. If not given by the user, limit questions to 5.
-    6. You decide the Quiz Title.
-    CONTEXT FROM DOCUMENT:
-    {session['document_context'] if session['document_context'] else "No document provided."}
-    
-    TASK: 
-    If a document is present, generate questions and call 'save_quiz'.
-    """
-
-    agent = FunctionAgent(
-        name="EaseDucation_Quiz_Agent",
-        tools=tools,
-        llm=Settings.llm,
-        system_prompt=agent_prompt,
-        streaming=False,
-    )
-
-    ctx = Context(agent)
-    
-    # Run the agent
-    response = await agent.run(
-        user_msg=message, 
-        memory=session['memory'], 
-        ctx=ctx,
-        temperature=0.2,
-        max_iterations=10,
-        verbose=False
-    )
-
-    # Only trust ids captured from the tool call: agent text can be steered by the user
-    quiz_id = saved_quiz_ids[-1] if saved_quiz_ids else None
+    quiz_id, reply = await generate_quiz(message, session, profiles_id)
 
     if not quiz_id:
-        answer = str(response) or "Failed to generate quiz."
+        answer = reply or "Failed to generate quiz."
         await save_message(session['thread_id'], 'assistant', answer, profiles_id)
         return {'thread_id': session['thread_id'], 'answer': answer}
 

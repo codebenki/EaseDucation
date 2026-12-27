@@ -1,33 +1,14 @@
-import { supabase } from "@/services/supabase.service";
+import { getProfileId, supabase } from "@/services/supabase.service";
+import { QuizEvaluation, QuizWithQuestions } from "@/types/quiz";
 
-export interface QuestionReview {
-  question_text: string;
-  user_answer_idx: number | null;
-  user_answer_text: string | null;
-  correct_answer_idx: number;
-  correct_answer_text: string;
-  explanation: string;
-  is_correct: boolean;
-}
-
-export interface QuizEvaluation {
-  evaluation_id: string;
-  score: number;
-  total: number;
-  percentage: number;
-  review: QuestionReview[];
-}
-
-export interface QuizWithQuestions {
-  id: string;
-  title: string;
-  questions: Array<{
-    id: string;
-    question_text: string;
-    options: string[];
-    correct_idx: number;
-    explanation: string;
-  }>;
+function toEvaluation(row: any): QuizEvaluation {
+  return {
+    evaluation_id: row.id,
+    score: row.score,
+    total: row.total,
+    percentage: row.percentage,
+    review: row.review_data,
+  };
 }
 
 /**
@@ -45,13 +26,7 @@ export async function fetchEvaluation(evaluationId: string): Promise<QuizEvaluat
     return null;
   }
 
-  return {
-    evaluation_id: data.id,
-    score: data.score,
-    total: data.total,
-    percentage: data.percentage,
-    review: data.review_data as QuestionReview[],
-  };
+  return toEvaluation(data);
 }
 
 /**
@@ -76,4 +51,22 @@ export async function fetchQuizWithQuestions(quizId: string): Promise<QuizWithQu
     ...quizResp.data,
     questions: questionsResp.data || [],
   };
+}
+
+/**
+ * Fetch the user's evaluations for a thread, keyed by quiz id
+ */
+export async function fetchThreadEvaluations(threadId: string): Promise<Map<string, QuizEvaluation>> {
+  const profileId = await getProfileId();
+  const { data, error } = await supabase
+    .from("quiz_evaluations")
+    .select("*")
+    .eq("thread_id", threadId)
+    .eq("profiles_id", profileId);
+
+  const evaluations = new Map<string, QuizEvaluation>();
+  if (error || !data) return evaluations;
+
+  data.forEach((row) => evaluations.set(row.quiz_id, toEvaluation(row)));
+  return evaluations;
 }

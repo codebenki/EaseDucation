@@ -40,6 +40,7 @@ EaseDucation/
 │   ├── app/                  # File-based routing (Expo Router)
 │   ├── components/           # Reusable UI components
 │   ├── hooks/                # Custom React hooks
+│   ├── types/                # Shared TypeScript types
 │   ├── services/             # API services & Supabase client
 │   ├── utils/                # Utility functions
 │   ├── constants/            # App constants
@@ -52,11 +53,14 @@ EaseDucation/
 │
 ├── backend/                  # FastAPI Backend
 │   ├── main.py               # FastAPI app & API endpoints
+│   ├── auth.py               # Supabase token check
+│   ├── middleware.py         # CORS headers on error responses
 │   ├── chat.py               # Chat history & memory management
 │   ├── chat_init.py          # Chat session initialization
 │   ├── doc_persist.py        # Document indexing & vector store
 │   ├── evaluate.py           # Quiz evaluation logic
-│   ├── quiz.py               # Quiz generation & tools
+│   ├── quiz.py               # Quiz schema & ownership
+│   ├── quiz_agent.py         # Quiz generation agent
 │   ├── tools.py              # LlamaIndex agent tools
 │   ├── schemas.py            # Pydantic models
 │   ├── use_supabase.py       # Supabase client wrapper
