@@ -1,6 +1,7 @@
 import React, { forwardRef, useImperativeHandle, useRef, useLayoutEffect } from "react";
 import { ScrollView, Text, View, Pressable, useWindowDimensions } from "react-native";
-import { ChatMessage, QuizEvaluation } from "../../app/(drawer)/(tabs)/chat";
+import { ChatMessage } from "@/types/chat";
+import { QuizEvaluation } from "@/types/quiz";
 import { Rocket } from "lucide-react-native";
 import { MarkdownView } from "./markdown-view";
 

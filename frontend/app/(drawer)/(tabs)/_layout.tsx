@@ -17,7 +17,6 @@ export default function TabLayout() {
       <Stack.Screen name="quiz/[id]" />
       <Stack.Screen name="logout" />
       <Stack.Screen name="index" />
-      <Stack.Screen name="explore" />
     </Stack>
   );
 }

@@ -40,6 +40,7 @@ EaseDucation/
 │   ├── app/                  # File-based routing (Expo Router)
 │   ├── components/           # Reusable UI components
 │   ├── hooks/                # Custom React hooks
+│   ├── types/                # Shared TypeScript types
 │   ├── services/             # API services & Supabase client
 │   ├── utils/                # Utility functions
 │   ├── constants/            # App constants
@@ -52,11 +53,14 @@ EaseDucation/
 │
 ├── backend/                  # FastAPI Backend
 │   ├── main.py               # FastAPI app & API endpoints
+│   ├── auth.py               # Supabase token check
+│   ├── middleware.py         # CORS headers on error responses
 │   ├── chat.py               # Chat history & memory management
 │   ├── chat_init.py          # Chat session initialization
 │   ├── doc_persist.py        # Document indexing & vector store
 │   ├── evaluate.py           # Quiz evaluation logic
-│   ├── quiz.py               # Quiz generation & tools
+│   ├── quiz.py               # Quiz schema & ownership
+│   ├── quiz_agent.py         # Quiz generation agent
 │   ├── tools.py              # LlamaIndex agent tools
 │   ├── schemas.py            # Pydantic models
 │   ├── use_supabase.py       # Supabase client wrapper
@@ -200,6 +204,8 @@ bun start
 
 ## 📡 API Endpoints
 
+All endpoints require the user's Supabase access token: `Authorization: Bearer <access_token>`.
+
 ### Chat
 ```http
 POST /chat
@@ -207,7 +213,6 @@ Content-Type: multipart/form-data
 
 Form Fields:
 - message (string, required): User message
-- profiles_id (string, required): User profile ID
 - thread_id (string, optional): Existing thread ID
 - file (file, optional): Document to upload (PDF, DOCX, PPTX, HTML)
 
@@ -225,7 +230,6 @@ Content-Type: multipart/form-data
 
 Form Fields:
 - message (string, required): Quiz generation prompt
-- profiles_id (string, required): User profile ID
 - thread_id (string, optional): Existing thread ID
 - file (file, optional): Document to base quiz on
 
@@ -244,8 +248,7 @@ Content-Type: multipart/form-data
 
 Form Fields:
 - quiz_id (string, required): Quiz ID to evaluate
-- answers (string, required): JSON string of user answers {"question_id": "selected_option"}
-- profiles_id (string, optional): User profile ID
+- answers (string, required): JSON string of user answers {"question_id": selected_option_index}
 - thread_id (string, optional): Thread ID
 
 Response:
@@ -392,8 +395,8 @@ expo build:web
 ```bash
 # Using curl
 curl -X POST http://localhost:8000/chat \
-  -F "message=Hello" \
-  -F "profiles_id=test-user-123"
+  -H "Authorization: Bearer <access_token>" \
+  -F "message=Hello"
 
 # Using the interactive docs
 open http://localhost:8000/docs

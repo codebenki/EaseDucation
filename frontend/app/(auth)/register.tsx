@@ -7,8 +7,7 @@ import {
   CardFooter,
   CardHeader,
 } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import { AuthField } from "@/components/auth/auth-field";
 import { UserRound } from "lucide-react-native";
 import { useState } from "react";
 import { Alert, KeyboardAvoidingView, Pressable, ScrollView, View } from "react-native";
@@ -93,26 +92,16 @@ export default function Register() {
                 { label: "Middle Name", id: "middle_name", value: middleName, setter: setMiddleName, placeholder: "Mike" },
                 { label: "Last Name", id: "last_name", value: lastName, setter: setLastName, placeholder: "Doe" },
               ].map((field) => (
-                <View key={field.id} className="gap-1.5">
-                  <Label htmlFor={field.id} className={isDark ? "text-zinc-200" : "text-zinc-700"}>
-                    {field.label}
-                  </Label>
-                  <Input
-                    id={field.id}
-                    value={field.value}
-                    autoComplete={field.autoComplete}
-                    secureTextEntry={field.secure}
-                    onChangeText={(text) => field.setter(text)}
-                    placeholder={field.placeholder}
-                    placeholderTextColor={isDark ? "#71717a" : "#a1a1aa"}
-                    className={cn(
-                      "rounded-xl",
-                      isDark
-                        ? "bg-zinc-800/80 text-white border-zinc-700"
-                        : "bg-zinc-100 text-zinc-900 border-zinc-200"
-                    )}
-                  />
-                </View>
+                <AuthField
+                  key={field.id}
+                  id={field.id}
+                  label={field.label}
+                  value={field.value}
+                  autoComplete={field.autoComplete}
+                  secureTextEntry={field.secure}
+                  onChangeText={field.setter}
+                  placeholder={field.placeholder}
+                />
               ))}
             </View>
           </CardContent>

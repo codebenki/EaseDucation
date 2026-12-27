@@ -1,4 +1,6 @@
 import Constants from "expo-constants";
+import { QuizEvaluation } from "@/types/quiz";
+import { supabase } from "./supabase.service";
 
 interface ChatResponse {
   answer: string;
@@ -8,27 +10,8 @@ interface ChatResponse {
 
 interface SendMessageParams {
   formData: FormData;
-  profilesId: string;
   threadId?: string;
   endpoint: string;
-}
-
-interface QuestionReview {
-  question_text: string;
-  user_answer_idx: number | null;
-  user_answer_text: string | null;
-  correct_answer_idx: number;
-  correct_answer_text: string;
-  explanation: string;
-  is_correct: boolean;
-}
-
-interface QuizEvaluationResponse {
-  evaluation_id: string;
-  score: number;
-  total: number;
-  percentage: number;
-  review: QuestionReview[];
 }
 
 /** Same machine Metro is serving. Port matches `uvicorn --port 8010`. */
@@ -37,23 +20,26 @@ function apiBaseUrl(): string {
   return `http://${host}:8010`;
 }
 
+async function authHeader() {
+  const { data } = await supabase.auth.getSession();
+  return { Authorization: `Bearer ${data.session?.access_token}` };
+}
+
 export async function sendChatMessage({
   formData,
-  profilesId,
   threadId,
   endpoint,
 }: SendMessageParams): Promise<ChatResponse> {
   const url = `${apiBaseUrl()}${endpoint}`;
 
   // Append context
-  formData.append("profiles_id", profilesId);
   if (threadId) {
     formData.append("thread_id", threadId);
   }
 
   const response = await fetch(url, {
     method: "POST",
-    headers: { Accept: "application/json" },
+    headers: { Accept: "application/json", ...(await authHeader()) },
     body: formData,
   });
 
@@ -69,7 +55,7 @@ export async function sendChatMessage({
   }
 
   if (!response.ok) {
-    throw new Error(responseData?.message || "Request failed");
+    throw new Error(responseData?.detail || responseData?.message || "Request failed");
   }
 
   return {
@@ -80,21 +66,20 @@ export async function sendChatMessage({
 }
 
 export async function sendQuiz(
-  answers: (number | null)[],
+  answers: Record<string, number | null>,
   quiz_id: string,
-  profilesId: string,
   threadId?: string
-): Promise<QuizEvaluationResponse> {
+): Promise<QuizEvaluation> {
   const formData = new FormData();
   formData.append("quiz_id", quiz_id);
   formData.append("answers", JSON.stringify(answers));
-  formData.append("profiles_id", profilesId);
   if (threadId) {
     formData.append("thread_id", threadId);
   }
 
   const response = await fetch(`${apiBaseUrl()}/evaluate`, {
     method: "POST",
+    headers: await authHeader(),
     body: formData,
   });
 
@@ -110,8 +95,8 @@ export async function sendQuiz(
   }
 
   if (!response.ok) {
-    throw new Error(responseData?.error || responseData?.message || "Evaluation failed");
+    throw new Error(responseData?.detail || responseData?.message || "Evaluation failed");
   }
 
-  return responseData as QuizEvaluationResponse;
+  return responseData as QuizEvaluation;
 }

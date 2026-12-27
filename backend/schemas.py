@@ -1,9 +1,9 @@
 from pydantic import BaseModel
-from typing import List, Optional
+from typing import Dict, List, Optional
 
 class QuizEvaluation(BaseModel):
     quiz_id: str
-    answers: List[Optional[int]]
+    answers: Dict[str, Optional[int]]  # question id -> selected option index
 
 class QuestionReview(BaseModel):
     question_text: str

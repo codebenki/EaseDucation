@@ -1,7 +1,7 @@
 import os
 import shutil
 from doc_persist import get_index, rebuild_index
-from chat import get_memory, save_message, create_thread
+from chat import get_memory, save_message, create_thread, check_thread_owner
 from llama_index.core.vector_stores import MetadataFilters, ExactMatchFilter
 from llama_index.core.memory import ChatMemoryBuffer
 from fastapi import UploadFile
@@ -12,6 +12,8 @@ async def initialize_chat_session(message: str, thread_id: str, profiles_id: str
 
     if not thread_id or thread_id == "null":
         thread_id = await create_thread(message, profiles_id)
+    else:
+        await check_thread_owner(thread_id, profiles_id)
     
     history = await get_memory(thread_id)
     await save_message(thread_id, 'user', message, profiles_id, file_name=file_name)
