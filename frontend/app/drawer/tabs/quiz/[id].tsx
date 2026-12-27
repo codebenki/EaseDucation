@@ -3,7 +3,6 @@ import { View, Text, Pressable, ActivityIndicator, ScrollView, useColorScheme } 
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { supabase } from "@/services/supabase.service";
 import { sendQuiz } from "@/services/chat-service";
-import { getProfileId } from "@/services/supabase.service";
 import { cn } from "@/constants/utils";
 
 interface QuestionReview {
@@ -60,14 +59,12 @@ export default function QuizSession() {
   const [currentIndex, setCurrentIndex] = useState(0);
   const [answers, setAnswers] = useState<(number | null)[]>([]);
   const [result, setResult] = useState<QuizEvaluationResponse | null>(null);
-  const [profilesId, setProfilesId] = useState<string | null>(null);
 
   useEffect(() => {
     if (isReviewMode && evaluation_id) {
       fetchEvaluation();
     } else {
       fetchQuiz();
-      getProfileId().then(setProfilesId);
     }
   }, [id, evaluation_id, isReviewMode]);
 
@@ -76,6 +73,7 @@ export default function QuizSession() {
       .from("questionnaires")
       .select("*, questions(*)")
       .eq("id", id)
+      .order("id", { referencedTable: "questions" })
       .single();
 
     if (!error && data) {
@@ -118,13 +116,12 @@ export default function QuizSession() {
   };
 
   const submitQuiz = async () => {
-    if (!profilesId) {
-      const pid = await getProfileId();
-      setProfilesId(pid);
-    }
     setSubmitting(true);
     try {
-      const data = await sendQuiz(answers, id, profilesId!, thread_id);
+      const answersById = Object.fromEntries(
+        quiz.questions.map((q: any, i: number) => [q.id, answers[i]])
+      );
+      const data = await sendQuiz(answersById, id, thread_id);
       setResult(data);
     } catch (e) {
       console.error("Evaluation failed", e);

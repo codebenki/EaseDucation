@@ -1,5 +1,6 @@
 from use_supabase import use_supabase
 from llama_index.core.tools import FunctionTool, QueryEngineTool, ToolMetadata
+from llama_index.core.vector_stores import MetadataFilters, ExactMatchFilter
 from quiz import QuizSchema
 
 supabase = use_supabase()
@@ -43,8 +44,10 @@ def save_quiz_to_db(quiz_data: dict):
         return f"ERROR: The save failed. {str(e)}"
 
 # This combines both tools for the Agent
-def create_tools(index, saved_quiz_ids: list | None = None):
-    query_engine = index.as_query_engine(similarity_top_k=5)
+def create_tools(index, profiles_id: str, saved_quiz_ids: list | None = None):
+    # Only search vectors belonging to THIS user
+    filters = MetadataFilters(filters=[ExactMatchFilter(key="profiles_id", value=profiles_id)])
+    query_engine = index.as_query_engine(similarity_top_k=5, filters=filters)
     
     query_tool = QueryEngineTool(
         query_engine=query_engine,

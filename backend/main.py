@@ -1,9 +1,7 @@
 import os
-import json
-import re
 
 from dotenv import load_dotenv
-from fastapi import FastAPI, Form, Request, UploadFile, File
+from fastapi import Depends, FastAPI, Form, Request, UploadFile, File
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from starlette.middleware.base import BaseHTTPMiddleware
@@ -17,6 +15,7 @@ from llama_index.core.agent.workflow import FunctionAgent
 from llama_index.core.llms import ChatMessage
 from llama_index.core.workflow import Context
 
+from auth import get_current_user_id
 from tools import create_tools
 from chat import save_message
 from chat_init import initialize_chat_session
@@ -75,91 +74,14 @@ app.add_middleware(
 )
 
 
-def _extract_quiz_id(response) -> str | None:
-    """
-    Try multiple places the agent may have put the quiz_id:
-    1. response.raw (Groq native format)
-    2. str(response) text content
-    """
-    candidates: list[str] = []
-
-    try:
-        candidates.append(response.raw["choices"][0]["message"]["content"])
-    except (AttributeError, KeyError, IndexError, TypeError):
-        pass
-
-    try:
-        text = str(response)
-        if text:
-            candidates.append(text)
-    except Exception:
-        pass
-
-    for text in candidates:
-        if not text:
-            continue
-        # Try direct JSON parse
-        try:
-            data = json.loads(text)
-            if isinstance(data, dict) and data.get("quiz_id"):
-                return data["quiz_id"]
-        except json.JSONDecodeError:
-            pass
-        # Try regex extraction (handles markdown code fences, etc.)
-        match = re.search(r'"quiz_id"\s*:\s*"([^"]+)"', text)
-        if match:
-            return match.group(1)
-
-    return None
-
-
-
-def _extract_quiz_id(response) -> str | None:
-    """
-    Try multiple places the agent may have put the quiz_id:
-    1. response.raw (Groq native format)
-    2. str(response) text content
-    """
-    candidates: list[str] = []
-
-    try:
-        candidates.append(response.raw["choices"][0]["message"]["content"])
-    except (AttributeError, KeyError, IndexError, TypeError):
-        pass
-
-    try:
-        text = str(response)
-        if text:
-            candidates.append(text)
-    except Exception:
-        pass
-
-    for text in candidates:
-        if not text:
-            continue
-        # Try direct JSON parse
-        try:
-            data = json.loads(text)
-            if isinstance(data, dict) and data.get("quiz_id"):
-                return data["quiz_id"]
-        except json.JSONDecodeError:
-            pass
-        # Try regex extraction (handles markdown code fences, etc.)
-        match = re.search(r'"quiz_id"\s*:\s*"([^"]+)"', text)
-        if match:
-            return match.group(1)
-
-    return None
-
-
 # --- 3. ENDPOINTS ---
 
 @app.post("/chat")
 async def chat(
     message: str = Form(...),
-    profiles_id: str = Form(...),
     thread_id: str = Form(None),
-    file: UploadFile = File(None)
+    file: UploadFile = File(None),
+    profiles_id: str = Depends(get_current_user_id)
 ):
     session = await initialize_chat_session(message, thread_id, profiles_id, file)
 
@@ -195,15 +117,15 @@ async def chat(
 @app.post("/quiz")
 async def quiz(
     message: str = Form(...),
-    profiles_id: str = Form(...),
     thread_id: str = Form(None),
-    file: UploadFile = File(None)
+    file: UploadFile = File(None),
+    profiles_id: str = Depends(get_current_user_id)
 ):
     session = await initialize_chat_session(message, thread_id, profiles_id, file)
 
     # Collect quiz_ids saved by the tool during the agent run
     saved_quiz_ids: list[str] = []
-    tools = create_tools(session['index'], saved_quiz_ids)
+    tools = create_tools(session['index'], profiles_id, saved_quiz_ids)
 
     quiz_schema = """
     {
@@ -259,8 +181,8 @@ async def quiz(
         verbose=False
     )
 
-    # Prefer quiz_id captured directly from the tool call; fall back to parsing agent text
-    quiz_id = saved_quiz_ids[-1] if saved_quiz_ids else _extract_quiz_id(response)
+    # Only trust ids captured from the tool call: agent text can be steered by the user
+    quiz_id = saved_quiz_ids[-1] if saved_quiz_ids else None
 
     if not quiz_id:
         answer = str(response) or "Failed to generate quiz."
@@ -280,8 +202,8 @@ async def quiz(
 async def evaluate(
     quiz_id: str = Form(...),
     answers: str = Form(...),
-    profiles_id: str = Form(None),
-    thread_id: str = Form(None)
+    thread_id: str = Form(None),
+    profiles_id: str = Depends(get_current_user_id)
 ):
     import json
     from schemas import QuizEvaluation

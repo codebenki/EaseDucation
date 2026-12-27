@@ -1,3 +1,4 @@
+from fastapi import HTTPException
 from llama_index.core.llms import ChatMessage
 from use_supabase import use_supabase
 
@@ -20,6 +21,17 @@ async def get_memory(thread_id: str):
         ChatMessage(role=msg["role"], content=msg["content"]) 
         for msg in db_messages
     ]
+
+async def check_thread_owner(thread_id: str, profiles_id: str):
+    """Raises 404 unless the thread belongs to the user."""
+    response = supabase.table("threads") \
+        .select("id") \
+        .eq("id", thread_id) \
+        .eq("profiles_id", profiles_id) \
+        .execute()
+
+    if not response.data:
+        raise HTTPException(status_code=404, detail="Thread not found")
 
 async def save_message(thread_id: str, role: str, content: str, profiles_id: str, quiz_id: str = None, file_name: str = None):
     """Saves a single message to the Supabase table."""

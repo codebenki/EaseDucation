@@ -1,28 +1,24 @@
+from fastapi import HTTPException
 from use_supabase import use_supabase
 from schemas import QuizEvaluation, QuestionReview, QuizEvaluationResponse
 import uuid
 
 supabase = use_supabase()
 
-async def evaluate_quiz(payload: QuizEvaluation, profiles_id: str = None, thread_id: str = None):
+async def evaluate_quiz(payload: QuizEvaluation, profiles_id: str, thread_id: str = None):
     try:
-        # 1. Fetch the quiz (questionnaire) to get profiles_id if not provided
+        # 1. Make sure the quiz belongs to this user
         quiz_resp = supabase.table("questionnaires") \
-            .select("id, profiles_id") \
+            .select("id") \
             .eq("id", payload.quiz_id) \
-            .single() \
+            .eq("profiles_id", profiles_id) \
             .execute()
         
-        quiz_data = quiz_resp.data
-        if not quiz_data:
-            return {"error": "Quiz not found"}, 404
-        
-        # Use profiles_id from quiz if not provided
-        if profiles_id is None:
-            profiles_id = quiz_data.get("profiles_id")
+        if not quiz_resp.data:
+            raise HTTPException(status_code=404, detail="Quiz not found")
         
         # 2. Fetch full question data from Supabase
-        # CRITICAL: .order("id") ensures the DB questions match your array index 0...N
+        # .order("id") keeps the review in the same order the quiz screen shows
         response = supabase.table("questions") \
             .select("id, question_text, options, correct_idx, explanation") \
             .eq("questionnaire_id", payload.quiz_id) \
@@ -31,16 +27,16 @@ async def evaluate_quiz(payload: QuizEvaluation, profiles_id: str = None, thread
         
         db_questions = response.data
         
-        # 3. Validation: Ensure array lengths match
-        if len(payload.answers) != len(db_questions):
-            return {"error": "Mismatched answer count", "expected": len(db_questions), "received": len(payload.answers)}
+        # 3. Validation: Ensure the answers are for this quiz's questions
+        if set(payload.answers) != {q["id"] for q in db_questions}:
+            raise HTTPException(status_code=400, detail="Answers do not match the quiz questions")
 
         # 4. Evaluation Loop + Build Review Data
         score = 0
         review_data = []
         
-        for i, user_answer in enumerate(payload.answers):
-            db_q = db_questions[i]
+        for db_q in db_questions:
+            user_answer = payload.answers[db_q["id"]]
             correct_answer_idx = db_q["correct_idx"]
             options = db_q["options"]
             
@@ -95,6 +91,8 @@ async def evaluate_quiz(payload: QuizEvaluation, profiles_id: str = None, thread
             review=review_data
         ).model_dump()
 
+    except HTTPException:
+        raise
     except Exception as e:
         print(f"Evaluation Error: {e}")
-        return {"error": "Internal server error during evaluation"}, 500
+        raise HTTPException(status_code=500, detail="Internal server error during evaluation")

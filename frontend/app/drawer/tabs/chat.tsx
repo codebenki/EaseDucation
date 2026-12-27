@@ -179,10 +179,8 @@ export default function Chat({ initialMessages = [], threadId }: ChatProps) {
 
     try {
       // 2. Call the Service
-      const pId = await getProfileId();
       const result = await sendChatMessage({
         formData,
-        profilesId: pId,
         threadId,
         endpoint,
       });

@@ -200,6 +200,8 @@ bun start
 
 ## 📡 API Endpoints
 
+All endpoints require the user's Supabase access token: `Authorization: Bearer <access_token>`.
+
 ### Chat
 ```http
 POST /chat
@@ -207,7 +209,6 @@ Content-Type: multipart/form-data
 
 Form Fields:
 - message (string, required): User message
-- profiles_id (string, required): User profile ID
 - thread_id (string, optional): Existing thread ID
 - file (file, optional): Document to upload (PDF, DOCX, PPTX, HTML)
 
@@ -225,7 +226,6 @@ Content-Type: multipart/form-data
 
 Form Fields:
 - message (string, required): Quiz generation prompt
-- profiles_id (string, required): User profile ID
 - thread_id (string, optional): Existing thread ID
 - file (file, optional): Document to base quiz on
 
@@ -244,8 +244,7 @@ Content-Type: multipart/form-data
 
 Form Fields:
 - quiz_id (string, required): Quiz ID to evaluate
-- answers (string, required): JSON string of user answers {"question_id": "selected_option"}
-- profiles_id (string, optional): User profile ID
+- answers (string, required): JSON string of user answers {"question_id": selected_option_index}
 - thread_id (string, optional): Thread ID
 
 Response:
@@ -392,8 +391,8 @@ expo build:web
 ```bash
 # Using curl
 curl -X POST http://localhost:8000/chat \
-  -F "message=Hello" \
-  -F "profiles_id=test-user-123"
+  -H "Authorization: Bearer <access_token>" \
+  -F "message=Hello"
 
 # Using the interactive docs
 open http://localhost:8000/docs
